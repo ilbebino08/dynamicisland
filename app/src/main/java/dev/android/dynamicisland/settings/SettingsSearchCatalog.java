@@ -96,7 +96,7 @@ final class SettingsSearchCatalog {
         add(Route.APPEARANCE,R.string.ui_event_icon_size,0,R.string.search_terms_shape,0,R.string.ui_size_large,R.string.ui_size_small);
         add(Route.APPEARANCE,R.string.ui_show_battery_icon,R.string.ui_show_battery_icon_summary,R.string.search_terms_battery,0);
         add(Route.BEHAVIOR,R.string.setting_shade_media,R.string.setting_shade_media_desc,R.string.search_terms_music,0);
-        add(Route.NOTIFICATIONS,R.string.ui_notification_mode,R.string.ui_notification_scope,R.string.search_terms_notifications,0,R.string.ui_notification_off,R.string.ui_notification_banners,R.string.ui_notification_all,R.string.ui_notification_system_style,R.string.ui_notification_system_style_desc);
+        add(Route.NOTIFICATIONS,R.string.ui_notification_mode,R.string.ui_notification_scope,R.string.search_terms_notifications,0,R.string.ui_notification_off,R.string.ui_notification_banners,R.string.ui_notification_all,R.string.ui_notification_all_silent,R.string.ui_notification_system_style,R.string.ui_notification_system_style_desc);
         add(Route.NOTIFICATIONS,R.string.foreground_notifications,R.string.foreground_notifications_desc,R.string.search_terms_notifications,0);
         add(Route.NOTIFICATIONS,R.string.setting_progress,R.string.setting_progress_desc,R.string.search_terms_download,0);
         add(Route.NOTIFICATIONS,R.string.setting_progress_foreground,R.string.setting_progress_foreground_desc,R.string.search_terms_download,R.string.setting_progress);
@@ -115,6 +115,7 @@ final class SettingsSearchCatalog {
         add(Route.EVENTS,R.string.setting_charging_text,R.string.setting_charging_text_desc,R.string.search_terms_battery,R.string.setting_charging_info);
         add(Route.EVENTS,R.string.setting_stock_charging_animation,R.string.setting_stock_charging_animation_desc,R.string.search_terms_charging_effect,0);
         add(Route.EVENTS,R.string.setting_wide_charging,R.string.setting_wide_charging_desc,R.string.search_terms_wide_charging,0);
+        add(Route.EVENTS,R.string.setting_charging_number,R.string.setting_charging_number_desc,R.string.search_terms_charging_number,0,R.string.charging_ring_bolt,R.string.charging_ring_level);
         add(Route.EVENTS,R.string.popup_time,R.string.desc_popup_time,R.string.search_terms_popup,0,R.string.popup_time_3,R.string.popup_time_6);
         add(Route.EVENTS,R.string.setting_event_ringer,R.string.setting_event_ringer_desc,R.string.search_terms_sound,0);
         add(Route.EVENTS,R.string.setting_event_bluetooth,R.string.setting_event_bluetooth_desc,R.string.search_terms_bluetooth,0);
@@ -122,7 +123,7 @@ final class SettingsSearchCatalog {
         add(Route.EVENTS,R.string.setting_headset_stay,R.string.setting_headset_stay_desc,R.string.search_terms_bluetooth,R.string.setting_event_headset);
         add(Route.EVENTS,R.string.setting_event_toggles,R.string.setting_event_toggles_desc,0,0);
         add(Route.EVENTS,R.string.setting_hotspot_card,R.string.setting_hotspot_card_desc,R.string.search_terms_hotspot,0);
-        add(Route.EVENTS,R.string.setting_unlock_notice,R.string.setting_unlock_notice_desc,R.string.search_terms_unlock,0);
+        add(Route.EVENTS,R.string.setting_unlock_notice,R.string.setting_unlock_notice_desc,R.string.search_terms_unlock,0,R.string.unlock_notice_off,R.string.unlock_notice_words,R.string.unlock_notice_icons);
         add(Route.EVENTS,R.string.setting_torch_pill,R.string.setting_torch_pill_desc,R.string.search_terms_torch,0);
         add(Route.APPEARANCE,R.string.torch_style,R.string.torch_style_desc,R.string.search_terms_torch,0,
                 R.string.torch_style_classic,R.string.torch_style_beam);
@@ -137,6 +138,7 @@ final class SettingsSearchCatalog {
         add(Route.BEHAVIOR,R.string.swipe_up_hides,R.string.swipe_up_hides_desc,0,0);
         add(Route.BEHAVIOR,R.string.swipe_down_opens,R.string.swipe_down_opens_desc,0,0);
         add(Route.BEHAVIOR,R.string.show_in_fullscreen,R.string.show_in_fullscreen_desc,0,0);
+        add(Route.BEHAVIOR,R.string.show_in_landscape,R.string.show_in_landscape_desc,R.string.search_terms_landscape,0,R.string.landscape_hidden,R.string.landscape_top,R.string.landscape_camera);
         add(Route.PERFORMANCE,R.string.low_performance_mode,R.string.low_performance_desc,R.string.search_terms_performance,0);
         add(Route.PERFORMANCE,R.string.perf_still_music,R.string.perf_still_music_desc,R.string.search_terms_performance,R.string.low_performance_mode);
         add(Route.PERFORMANCE,R.string.perf_static_waveform,R.string.perf_static_waveform_desc,R.string.search_terms_performance,R.string.low_performance_mode);
@@ -149,6 +151,7 @@ final class SettingsSearchCatalog {
         add(Route.BEHAVIOR,R.string.setting_auto_collapse,0,R.string.search_terms_timing,0);
         add(Route.BEHAVIOR,R.string.setting_paused_timeout,0,R.string.search_terms_paused,0);
         add(Route.APPEARANCE,R.string.anim_title,R.string.anim_sum,R.string.search_terms_animation,0,R.string.anim_new,R.string.anim_legacy,R.string.imode_title,R.string.imode_desc);
+        add(Route.APPEARANCE,R.string.animation_speed,R.string.animation_speed_desc,R.string.search_terms_animation,0);
         add(Route.ACCENT,R.string.accent_enabled,R.string.accent_note,R.string.search_terms_colour,0,R.string.ui_default,R.string.ui_custom,R.string.accent_system);
         add(Route.ACCENT,R.string.accent_custom,R.string.accent_note,R.string.search_terms_colour,R.string.accent_enabled);
         add(Route.GLOW,R.string.glow_title,R.string.glow_summary,R.string.search_terms_glow,0);
@@ -161,6 +164,7 @@ final class SettingsSearchCatalog {
         add(Route.APPEARANCE,R.string.card_roundness,R.string.card_roundness_summary,R.string.search_terms_shape,R.string.card_roundness_custom);
         add(Route.POSITION,R.string.pos_where,R.string.pos_sum,R.string.search_terms_position,0,R.string.pos_auto,R.string.pos_center,R.string.pos_left,R.string.pos_right);
         add(Route.POSITION,R.string.pos_shift_x,0,R.string.search_terms_position,0);
+        if(PositionScreen.offersFoldable(context,ModuleSettings.openStore(context)))add(Route.POSITION,R.string.setting_separate_unfolded,R.string.setting_separate_unfolded_desc,R.string.search_terms_unfolded,0,R.string.fold_shared,R.string.fold_separate);
         add(Route.POSITION,R.string.pos_shift_y,0,R.string.search_terms_position,0);
         add(Route.POSITION,R.string.pos_keep_cutout,R.string.pos_keep_cutout_sum,R.string.search_terms_camera,0);
         add(Route.POSITION,R.string.size_height,R.string.size_note,R.string.search_terms_shape,0);

@@ -486,6 +486,121 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         notifyHost();
     }
 
+    /**
+     * The island is drawn turned at a camera on the side (see the window): each icon and text of the compact pill is
+     * turned back by {@code degrees} about its own centre so it reads upright. 0 restores the usual drawing.
+     */
+    public void setContentTurn(int degrees) {
+        if (icons.turn() == degrees) {
+            return;
+        }
+        icons.setTurn(degrees);
+        if (scene.mode == Mode.COMPACT && scene.primary != null) {
+            director.refreshMain();
+        }
+        if (scene.secondary != null) {
+            director.refreshBubble();
+        }
+        if (scene.iMode != null) {
+            scene.iMode.remeasure();
+        }
+        invalidate();
+        scheduleFrame();
+    }
+
+    int contentTurn() {
+        return icons.turn();
+    }
+
+    /**
+     * While cards are open upright beside a side camera, the pills are drawn through {@code toTurned} (from this view's
+     * own coordinates to where the turned island has them), so they stay at the camera; null draws them as usual.
+     */
+    public void setPillTransform(android.graphics.Matrix toTurned) {
+        if (toTurned == null) {
+            if (scene.pillTransform == null) return;
+            scene.pillTransform = null;
+        } else {
+            if (scene.pillTransform != null && scene.pillTransform.equals(toTurned)) return;
+            boolean turningUpright = scene.pillTransform == null;
+            scene.pillTransform = new android.graphics.Matrix(toTurned);
+            scene.pillTransform.invert(scene.pillInverse);
+            // iMotion's card was already growing on the turned island: it goes on from where it is on the screen
+            if (turningUpright && scene.iMode != null) scene.iMode.moveCardsInto(scene.pillTransform);
+        }
+        invalidate();
+        scheduleFrame();
+    }
+
+    /** True when a point (view coordinates) is on a pill drawn at the side camera and not on an open card. */
+    private boolean onMovedPill(float x, float y) {
+        if (scene.pillTransform == null) return false;
+        RectF card = new RectF();
+        for (Card c : scene.cards) {
+            if (c.leaving) continue;
+            shapes.card(c, card);
+            if (card.contains(x, y)) return false;
+        }
+        float[] p = {x, y};
+        scene.pillInverse.mapPoints(p);
+        float pad = dp(6);
+        if (scene.iMode != null) return scene.iMode.hit(p[0], p[1], pad) != null;
+        RectF pill = new RectF();
+        shapes.paintedMain(pill);
+        pill.inset(-pad, -pad);
+        if (pill.contains(p[0], p[1])) return true;
+        if (springs.split.value() > 0.6f) {
+            shapes.bubble(pill, card);
+            card.inset(-pad, -pad);
+            return card.contains(p[0], p[1]);
+        }
+        return false;
+    }
+
+    /** A gesture that began on a pill at the side camera is followed in the pill's own coordinates. */
+    private boolean pillGesture;
+
+    float turnedRoom() {
+        return icons.turnedRoom();
+    }
+
+    /**
+     * Top, bottom, left and right (view coordinates) of the open cards where they are heading, into
+     * {@code out[0..3]}; false without an open card. Used to open them beside a camera on the side, centred on it.
+     */
+    public boolean openCardsSpan(float[] out) {
+        float top = Float.MAX_VALUE;
+        float bottom = -Float.MAX_VALUE;
+        float width = 0f;
+        for (Card card : scene.cards) {
+            if (card.leaving) continue;
+            top = Math.min(top, card.targetCy - card.body.h / 2f);
+            bottom = Math.max(bottom, card.targetCy + card.body.h / 2f);
+            width = Math.max(width, card.targetW);
+        }
+        if (bottom < top) return false;
+        out[0] = top;
+        out[1] = bottom;
+        out[2] = metrics.cx - width / 2f;
+        out[3] = metrics.cx + width / 2f;
+        return true;
+    }
+
+    /** How thick the pill and its bubbles are across: at a side camera they reach this far in from the edge. */
+    public float pillThickness() {
+        return Math.max(metrics.pillH, 2f * metrics.bubbleR);
+    }
+
+    /** True with iMotion, whose cards morph out of the pills themselves. */
+    public boolean usesIMotion() {
+        return scene.iMode != null;
+    }
+
+    /** True while any card is on screen, also one that is still folding away. */
+    public boolean hasCards() {
+        return !scene.cards.isEmpty();
+    }
+
     /** The ring that shows where the camera hole is set to while the settings page is open; {@code x < 0} = none. */
     public void setHoleMarker(float x, float y, float diameter) {
         if (markerX == x && markerY == y && markerD == diameter) {
@@ -870,11 +985,22 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         if (!isAttachedToWindow()) {
             return false;
         }
+        // through the view's whole transform to the screen, so a turned island (a camera on the side) maps right too
+        // (whether the global matrix already holds the window's offset or not: its origin is pinned to the screen's)
+        android.graphics.Matrix toScreen = new android.graphics.Matrix();
+        transformMatrixToGlobal(toScreen);
+        float[] origin = {0, 0};
+        toScreen.mapPoints(origin);
         int[] at = new int[2];
         getLocationOnScreen(at);
+        toScreen.postTranslate(at[0] - origin[0], at[1] - origin[1]);
+        android.graphics.Matrix toView = new android.graphics.Matrix();
+        if (!toScreen.invert(toView)) return false;
+        float[] p = {screenX, screenY};
+        toView.mapPoints(p);
         Region region = new Region();
         getTouchRegion(region);
-        return region.contains(Math.round(screenX - at[0]), Math.round(screenY - at[1]));
+        return region.contains(Math.round(p[0]), Math.round(p[1]));
     }
 
     /** The part of the window that should receive touches; everything else lets them through. */
@@ -1051,7 +1177,9 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     /** An animated pictogram (battery, ringer, camera ...) is still playing, so frames must keep coming. */
     private static boolean iconPlaying(IslandItem item) {
         return (item.icon instanceof GlyphIcon && ((GlyphIcon) item.icon).animating())
-                || (item.mediaOutputIcon instanceof GlyphIcon && ((GlyphIcon) item.mediaOutputIcon).animating());
+                || (item.mediaOutputIcon instanceof GlyphIcon && ((GlyphIcon) item.mediaOutputIcon).animating())
+                || (item.trailing == IslandItem.Trailing.ICON && item.trailingIcon instanceof GlyphIcon
+                        && ((GlyphIcon) item.trailingIcon).animating());
     }
 
     private static boolean runningStopwatch(IslandItem item) {
@@ -1169,10 +1297,17 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         }
         shapes.main(pillRect);
         int save = canvas.save();
+        android.graphics.Matrix moved = scene.pillTransform;
         if (alpha < 0.995f) {
-            canvas.saveLayerAlpha(0.0f, 0.0f, metrics.screenW, getHeight(), Math.round(255.0f * alpha));
+            if (moved != null) {
+                // the pills are drawn at the side camera, outside this view's own frame
+                canvas.saveLayerAlpha(-getWidth(), -getHeight(), getWidth() * 3f, getHeight() * 3f, Math.round(255.0f * alpha));
+            } else {
+                canvas.saveLayerAlpha(0.0f, 0.0f, metrics.screenW, getHeight(), Math.round(255.0f * alpha));
+            }
         }
         if(scene.iMode!=null) {
+            if (moved != null) canvas.concat(moved);
             long time = now();
             scene.iMode.draw(canvas, time);
             stackPainter.drawBatteryHandoffs(canvas, time);
@@ -1182,6 +1317,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
         stackPainter.drawGoo(canvas);
         float scale = springs.press.value() * (springs.pulse.value() + 1.0f);
         int pillSave = canvas.save();
+        if (moved != null) canvas.concat(moved);
         canvas.scale(scale, scale, pillRect.centerX(), metrics.cy);
         long time = now();
         pillPainter.draw(canvas, pillRect, time);
@@ -1345,6 +1481,17 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
             if (scene.sleeping) return false;
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&materialCaptureRefresh!=null)materialCaptureRefresh.run();
             touchFrame();
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) pillGesture = onMovedPill(e.getX(), e.getY());
+            if (pillGesture && scene.pillTransform != null) {
+                // the pill is drawn at the side camera: the touch goes to it as it would in portrait
+                MotionEvent mapped = MotionEvent.obtain(e);
+                try {
+                    mapped.transform(scene.pillInverse);
+                    return touch.handle(mapped);
+                } finally {
+                    mapped.recycle();
+                }
+            }
             return touch.handle(e);
         } catch (Throwable t) {
             XLog.once("IslandView.onTouchEvent", t);

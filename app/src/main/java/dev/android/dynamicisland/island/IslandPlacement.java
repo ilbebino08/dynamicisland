@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.view.DisplayCutout;
 import android.view.View;
 import dev.android.dynamicisland.island.feedback.AudioLevels;
+import dev.android.dynamicisland.island.graphics.Spring;
 import dev.android.dynamicisland.island.view.IslandHost;
 import dev.android.dynamicisland.island.view.IslandView;
 import dev.android.dynamicisland.island.window.ExitAnimationBridge;
@@ -42,7 +43,6 @@ final class IslandPlacement {
     /** Screens at least this wide (dp, short side) are treated as tablets. */
     /** How far in from the edge the island sits for the left and right positions, as a fraction of the screen width. */
     private static final float PILL_SIDE_FRACTION = 0.25f;
-    private static final float TABLET_MIN_WIDTH_DP = 600.0f;
     /** Phones in landscape (wider than this aspect ratio) hide the island. */
     private static final float LANDSCAPE_ASPECT = 1.2f;
     /** Extra window height (dp) below the status bar centre so the resting pill and its shadow fit. */
@@ -85,6 +85,22 @@ final class IslandPlacement {
     private int neededHeight;
     private float centerYPortrait = -1.0f;
     private float centerYLandscape = -1.0f;
+    /** The turned island's centre, in from the edge with the camera (its own upright y). */
+    private float sidewaysCentreY;
+    /** The side camera on the screen and the screen's size, for opening the cards there. */
+    private float sideHoleX, sideHoleY, sideHoleR;
+    private int sideScreenW, sideScreenH;
+    private final float[] cardSpan = new float[4];
+    /** Where the upright island sits while its cards are open at the side camera. */
+    private float openOffsetX, openOffsetY;
+    /** The cards growing out of the side camera, or shrinking back into it. */
+    private android.animation.ValueAnimator openMotion;
+    private static final long GROW_FROM_CAMERA_MS = 260;
+    private static final long SHRINK_TO_CAMERA_MS = 200;
+    /** How small the cards are at the camera, at the start of growing and the end of shrinking. */
+    private static final float AT_CAMERA_SCALE = 0.3f;
+    /** Room kept between open cards and the screen's top or bottom edge. */
+    private static final float OPEN_CARD_MARGIN_DP = 8.0f;
     /** Packages whose chips the launcher animates into the island, from the last refresh. */
     private Set<String> exitPackages = new LinkedHashSet<>();
     private final RectF scratch = new RectF();
@@ -287,9 +303,11 @@ final class IslandPlacement {
             return;
         }
         boolean locked = barState == BAR_STATE_KEYGUARD || barState == BAR_STATE_SHADE_LOCKED;
-        boolean fullscreen = statusBarWindowState != 0 && !(portrait && ModuleSettings.showInFullscreen());
+        boolean landscapeShown = ModuleSettings.showInLandscape();
+        boolean fullscreen = statusBarWindowState != 0
+                && !(portrait ? ModuleSettings.showInFullscreen() : landscapeShown);
         boolean suppressed = ((locked || dozing) && !(sleeping && sleepExitVisible))
-                || (fullscreen && !(sleeping && sleepExitVisible)) || landscapeSuppressed || revealPending;
+                || (fullscreen && !(sleeping && sleepExitVisible)) || (landscapeSuppressed && !landscapeShown) || revealPending;
         if (suppressed != lastSuppressed) {
             lastSuppressed = suppressed;
             XLog.event("island " + (suppressed ? "hidden" : "shown") + " (keyguard=" + locked + " dozing=" + dozing + " sleeping=" + sleeping + " fullscreen=" + fullscreen
@@ -321,6 +339,11 @@ final class IslandPlacement {
             return;
         }
         portrait = height > width;
+        // a foldable's unfolded screen can keep its own position: say which screen this is before reading it
+        ModuleSettings.setLargeScreen(ModuleSettings.isLargeScreen(width, height, density));
+        if (updateSideways(width, height)) {
+            return;
+        }
         float centerX = pillCenterX(width);
         float centerY = pillCenterY();
         // where the camera hole is: found from the cutout, or set by hand (then the island grows from that spot)
@@ -338,7 +361,7 @@ final class IslandPlacement {
         } else {
             centerYPortrait = centerY;
         }
-        boolean tablet = Math.min(width, height) / density >= TABLET_MIN_WIDTH_DP;
+        boolean tablet = ModuleSettings.isLargeScreen(width, height, density);
         landscapeSuppressed = !tablet && width > height * LANDSCAPE_ASPECT;
         boolean keepHole = !onHole && ModuleSettings.keepHoleWhenMoved();
         float holeD = 0.0f;
@@ -369,6 +392,185 @@ final class IslandPlacement {
         applyWindowHeight();
         updateSuppression();
         pushExitTargets(false);
+    }
+
+    /**
+     * In landscape with the camera in a hole on the left or right edge, and the option on, the island is drawn turned at
+     * that camera, as it sits in portrait (#55). The geometry is then worked out as the portrait one: the screen's
+     * short side is the width, the hole's place along the edge is the centre, its distance from the edge the height.
+     *
+     * @return true when the island is placed that way (the rest of {@link #updateGeometry} is for the upright island)
+     */
+    private boolean updateSideways(int width, int height) {
+        boolean tablet = ModuleSettings.isLargeScreen(width, height, density);
+        int edge = IslandWindow.SIDE_NONE;
+        Rect hole = null;
+        if (width > height && !tablet && ModuleSettings.landscapeAtCamera()) {
+            DisplayCutout cutout = window.displayCutout();
+            Rect left = cutout == null ? null : cutout.getBoundingRectLeft();
+            Rect right = cutout == null ? null : cutout.getBoundingRectRight();
+            if (left != null && !left.isEmpty()) {
+                edge = IslandWindow.SIDE_LEFT;
+                hole = left;
+            } else if (right != null && !right.isEmpty()) {
+                edge = IslandWindow.SIDE_RIGHT;
+                hole = right;
+            }
+        }
+        window.setSideways(edge);
+        if (edge == IslandWindow.SIDE_NONE) {
+            return false;
+        }
+        float[] centre = sidewaysCentre(edge, hole, width, height);
+        sideHoleX = hole.exactCenterX();
+        sideHoleY = hole.exactCenterY();
+        sideHoleR = Math.min(hole.width(), hole.height()) * CUTOUT_VISIBLE_RATIO / 2f;
+        sideScreenW = width;
+        sideScreenH = height;
+        float holeD;
+        switch (ModuleSettings.holeMode()) {
+            case ModuleSettings.HOLE_NONE:
+                holeD = 0.0f;
+                break;
+            case ModuleSettings.HOLE_MANUAL:
+                holeD = ModuleSettings.holeDiameterDp() * density;
+                break;
+            default:
+                holeD = Math.min(hole.width(), hole.height()) * CUTOUT_VISIBLE_RATIO;
+                break;
+        }
+        landscapeSuppressed = false; // the option exists because the island is wanted here
+        view.setPillSize(ModuleSettings.pillHeightPercent(), ModuleSettings.pillMinWidthDp(), ModuleSettings.pillMaxWidthDp());
+        view.setHoleTextPadding(ModuleSettings.holeTextPaddingDp());
+        view.setGeometry(height, centre[0], centre[1], holeD, false);
+        view.setHoleMarker(-1.0f, 0.0f, 0.0f);
+        sidewaysCentreY = centre[1];
+        applyWindowHeight();
+        updateSuppression();
+        return true;
+    }
+
+    /** The island's centre in its own upright coordinates: x along the edge the camera is on, y in from that edge. */
+    static float[] sidewaysCentre(int edge, Rect hole, int screenWidth, int screenHeight) {
+        if (edge == IslandWindow.SIDE_LEFT) {
+            // the phone's top is on the left: upright x runs from the bottom of the screen to its top
+            return new float[] {screenHeight - hole.exactCenterY(), hole.exactCenterX()};
+        }
+        return new float[] {hole.exactCenterY(), screenWidth - hole.exactCenterX()};
+    }
+
+    /** Cards opening on the island at a side camera are drawn upright; called before their first frame. */
+    void onExpandedChanged(boolean expanded) {
+        if (window == null || window.sideways() == IslandWindow.SIDE_NONE) {
+            return;
+        }
+        if (expanded) {
+            boolean fresh = !window.isUprightWhileOpen();
+            window.setUprightWhileOpen(true);
+            placeOpenCards();
+            applyWindowHeight();
+            // iMotion's cards morph out of the pill at the camera themselves; the stack's grow out of the camera
+            if (fresh && !view.usesIMotion()) moveAtCamera(true);
+            else stopMotionAtCamera();
+        } else if (window.isUprightWhileOpen()) {
+            if (view.usesIMotion()) {
+                // the cards fold back into the pills at the camera; the pill turns back once they are gone
+                main.removeCallbacks(turnBack);
+                main.postDelayed(turnBack, Spring.paced(IMOTION_TURN_BACK_MS));
+            } else {
+                moveAtCamera(false); // the stack shrinks back into the camera; the pill turns back once it is gone
+            }
+        }
+    }
+
+    /** The open cards grow out of (or shrink into) the side camera while they fade in (or out); the pills stay. */
+    private void moveAtCamera(boolean growing) {
+        stopMotionAtCamera();
+        // the pivot in the island's own coordinates: the window maps it through its offset
+        float px = sideHoleX - openOffsetX;
+        float py = sideHoleY - openOffsetY;
+        android.animation.ValueAnimator motion = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        motion.setDuration(Spring.paced(growing ? GROW_FROM_CAMERA_MS : SHRINK_TO_CAMERA_MS));
+        motion.setInterpolator(growing ? new android.view.animation.DecelerateInterpolator(1.6f)
+                : new android.view.animation.AccelerateInterpolator(1.4f));
+        motion.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            if (window != null) window.setCardsMotion(growing ? t : 1f - t, AT_CAMERA_SCALE, px, py);
+        });
+        if (window != null) window.setCardsMotion(growing ? 0f : 1f, AT_CAMERA_SCALE, px, py);
+        if (!growing) {
+            motion.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+
+                @Override public void onAnimationCancel(android.animation.Animator animation) {
+                    cancelled = true;
+                }
+
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    // shrunk away: the pill goes back to the camera even if a card is still folding out of sight
+                    if (!cancelled) main.postDelayed(IslandPlacement.this::turnBackAfterShrink, Spring.paced(TURN_BACK_GRACE_MS));
+                }
+            });
+        }
+        openMotion = motion;
+        motion.start();
+    }
+
+    /** At most this long after iMotion's cards start folding back the pill turns back at the camera. */
+    private static final long IMOTION_TURN_BACK_MS = 900;
+    private final Runnable turnBack = this::turnBackAfterShrink;
+
+    /** At most this long after shrinking into the camera the pill turns back there, cards gone or not. */
+    private static final long TURN_BACK_GRACE_MS = 250;
+
+    private void turnBackAfterShrink() {
+        if (window != null && view != null && window.isUprightWhileOpen() && !view.isExpanded()) {
+            window.setUprightWhileOpen(false);
+            stopMotionAtCamera();
+            applyWindowHeight();
+        }
+    }
+
+    /** Ends a grow or shrink at the camera and shows the window as it is. */
+    private void stopMotionAtCamera() {
+        if (openMotion != null) {
+            openMotion.cancel();
+            openMotion = null;
+        }
+        if (window != null) window.setCardsMotion(1f, 1f, 0f, 0f);
+    }
+
+    /**
+     * Like the island on a phone whose camera is on the side (iPhone Duo): the cards open upright at that camera,
+     * around it, centred on it along the edge and kept on the screen.
+     */
+    private void placeOpenCards() {
+        if (!window.isUprightWhileOpen() || !view.openCardsSpan(cardSpan)) {
+            return;
+        }
+        // the pills stay drawn at the camera while cards are open: the cards open past them, not over them
+        float clear = Math.max(sideHoleR, view.pillThickness() / 2f);
+        float[] offset = openCardsOffset(window.sideways(), sideHoleX, sideHoleY, clear, sideScreenW, sideScreenH,
+                cardSpan, density * OPEN_CARD_MARGIN_DP);
+        openOffsetX = offset[0];
+        openOffsetY = offset[1];
+        window.setOpenOffset(offset[0], offset[1]);
+    }
+
+    /**
+     * How far the upright island moves so its cards ({@code span}: top, bottom, left, right) open right beside the camera
+     * ({@code holeX}, {@code holeY}; {@code holeR} is how far the pills there reach from its centre) on its side, centred on its height, kept on the screen by
+     * {@code margin}: the content never lies under the camera.
+     */
+    static float[] openCardsOffset(int edge, float holeX, float holeY, float holeR, int screenW, int screenH, float[] span,
+                                   float margin) {
+        float top = span[0], bottom = span[1], left = span[2], right = span[3];
+        float dx = edge == IslandWindow.SIDE_RIGHT ? (holeX - holeR - margin) - right : (holeX + holeR + margin) - left;
+        dx = Math.max(margin - left, Math.min(dx, screenW - margin - right));
+        float dy = holeY - (top + bottom) / 2f;
+        dy = Math.min(dy, screenH - margin - bottom); // not past the bottom
+        dy = Math.max(dy, margin - top); // and the top wins for a stack taller than the screen
+        return new float[] {dx, dy};
     }
 
     /** Where the island's centre is horizontally: the middle, a quarter in from either side, plus the user's shift. */
@@ -423,9 +625,14 @@ final class IslandPlacement {
         if (window == null) {
             return;
         }
-        int height = Math.max(neededHeight, Math.round(pillCenterY() + density * WINDOW_EXTRA_HEIGHT_DP));
+        boolean sideways = window.turned();
+        // the island at a side camera keeps its geometry while its cards are open upright
+        float centreY = window.sideways() != IslandWindow.SIDE_NONE ? sidewaysCentreY : pillCenterY();
+        int height = Math.max(neededHeight, Math.round(centreY + density * WINDOW_EXTRA_HEIGHT_DP));
         if (view != null && view.isExpanded()) {
-            height = Math.max(height, window.windowBounds().height());
+            // turned, the island's height runs across the screen's long side
+            Rect bounds = window.windowBounds();
+            height = Math.max(height, sideways ? Math.max(bounds.width(), bounds.height()) : bounds.height());
         }
         window.setWindowHeight(height);
     }
@@ -484,13 +691,23 @@ final class IslandPlacement {
         if (!ready()) {
             return;
         }
+        if (window.isUprightWhileOpen() && !view.isExpanded() && !view.hasCards()) {
+            // the last card has folded away: the pill goes back to the camera on the side
+            window.setUprightWhileOpen(false);
+            stopMotionAtCamera();
+            applyWindowHeight();
+        } else if (window.isUprightWhileOpen() && view.isExpanded()) {
+            placeOpenCards(); // cards come and go, and grow: stay centred on the camera
+        }
         window.invalidateTouchRegion();
         boolean hidden = view.isFullyHidden();
         if (sleeping && hidden) window.stopBackdropSampling();
         window.setShown(true);
         if (!view.shadePulled()) {
             view.getCoverageBounds(scratch);
-            fader.update(scratch, !hidden && view.visibleAlpha() > 0.3f, view.takesWholeStatusBar());
+            // turned at a camera on the side, the island is nowhere near the status bar icons
+            boolean upright = !window.turned();
+            fader.update(scratch, upright && !hidden && view.visibleAlpha() > 0.3f, upright && view.takesWholeStatusBar());
         }
         audio.setActive(view.needsAudio());
     }

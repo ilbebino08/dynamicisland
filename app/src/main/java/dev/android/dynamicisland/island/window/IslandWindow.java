@@ -2,6 +2,8 @@ package dev.android.dynamicisland.island.window;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Matrix;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Region;
@@ -51,6 +53,21 @@ public final class IslandWindow {
     private final WindowManager windowManager;
     private final WindowManager.LayoutParams params;
     private final Root root;
+    /** Holds the island's layers; turned a quarter when the island sits at a camera on the side (see {@link #setSideways}). */
+    private final Turner turner;
+    private final BlurLayer blur;
+    private final FrameLayout remoteLayer;
+    private float openDx, openDy;
+    /** {@link #SIDE_NONE}, or the edge of the screen the camera is on while the island is drawn turned there. */
+    private int side = SIDE_NONE;
+    /** While cards are open the island at a side camera is drawn upright, so they read the right way (see below). */
+    private boolean uprightWhileOpen;
+    public static final int SIDE_NONE = 0;
+    public static final int SIDE_LEFT = 1;
+    public static final int SIDE_RIGHT = 2;
+    private final Path regionPath = new Path();
+    private final Region regionClip = new Region();
+    private final float[] point = new float[2];
     /** Region (window coordinates) that takes touches; everything else falls through to the app below. */
     private final Region touchRegion = new Region();
     private final Region latestRegion = new Region();
@@ -78,17 +95,21 @@ public final class IslandWindow {
 
         view = new IslandView(context, host);
         view.setMaterialCaptureRefresh(()->{if(materialCapture!=null)materialCapture.refresh();});
-        BlurLayer blur = new BlurLayer(context);
+        blur = new BlurLayer(context);
         view.setBlurSink(blur);
-        FrameLayout remoteLayer = new ActivityRemoteLayer(context,view);
+        remoteLayer = new ActivityRemoteLayer(context,view);
         remoteLayer.setClipChildren(false);
         view.setRemoteLayer(remoteLayer);
 
         root = new Root(context, listener);
+        root.laidOut = this::onRootLaidOut;
         root.setClipChildren(false);
-        root.addView(blur, matchParent());
-        root.addView(view, matchParent());
-        root.addView(remoteLayer, matchParent());
+        turner = new Turner(context);
+        turner.setClipChildren(false);
+        turner.addView(blur, matchParent());
+        turner.addView(view, matchParent());
+        turner.addView(remoteLayer, matchParent());
+        root.addView(turner, matchParent());
 
         params = createLayoutParams();
         TouchableRegionHook.install(root, touchRegion);
@@ -201,7 +222,173 @@ public final class IslandWindow {
             return;
         }
         requestedHeight = height;
-        params.height = Math.max(1, height);
+        applyShape();
+    }
+
+    /**
+     * Draws the island turned a quarter at the camera on one side of the screen ({@link #SIDE_LEFT} or
+     * {@link #SIDE_RIGHT}), the way it sits in portrait, or upright at the top again ({@link #SIDE_NONE}). The window then
+     * hugs that edge: as wide as the island's height would be and as tall as the screen.
+     */
+    public void setSideways(int edge) {
+        if (edge == side) {
+            return;
+        }
+        side = edge;
+        uprightWhileOpen = false;
+        applyTurn();
+    }
+
+    public int sideways() {
+        return side;
+    }
+
+    /** True while the island is drawn turned at a camera on the side (not while its cards are open upright). */
+    public boolean turned() {
+        return side != SIDE_NONE && !uprightWhileOpen;
+    }
+
+    /**
+     * While the island at a side camera has cards open they are drawn upright, in the window across the top, so they
+     * read the right way; the pill turns back to the camera once the last card is gone. No effect without a side camera.
+     */
+    public void setUprightWhileOpen(boolean upright) {
+        if (side == SIDE_NONE || upright == uprightWhileOpen) {
+            return;
+        }
+        uprightWhileOpen = upright;
+        applyTurn();
+    }
+
+    public boolean isUprightWhileOpen() {
+        return side != SIDE_NONE && uprightWhileOpen;
+    }
+
+    /**
+     * The window's new shape reaches the screen a frame or two after it is asked for. Drawing the island the new way
+     * inside the old window cut it (an upright card in the narrow window at the edge showed as a tall empty strip),
+     * so the island turns only once the window has its new size.
+     */
+    private boolean turnPending;
+    /** True once the island is drawn upright for open cards at a side camera (not only asked to be). */
+    private boolean uprightApplied;
+
+    private void applyTurn() {
+        applyShape();
+        if (!added || shapeReached()) {
+            applyTurnNow();
+        } else {
+            turnPending = true;
+        }
+    }
+
+    /** True when the window is as wide as its shape asks: the island can be drawn the new way in it. */
+    private boolean shapeReached() {
+        int width = root.getWidth();
+        if (width <= 0) return false;
+        Rect screen = windowBounds();
+        int wanted = params.width == ViewGroup.LayoutParams.MATCH_PARENT ? screen.width() : params.width;
+        return Math.abs(width - wanted) <= 1;
+    }
+
+    /** Called after every layout of the root: a turn waiting for the window's new shape happens now. */
+    void onRootLaidOut() {
+        if (turnPending && shapeReached()) {
+            applyTurnNow();
+        }
+    }
+
+    private void applyTurnNow() {
+        turnPending = false;
+        uprightApplied = isUprightWhileOpen();
+        int edge = turned() ? side : SIDE_NONE;
+        turner.setSide(edge);
+        if (!isUprightWhileOpen()) {
+            turner.setOffset(0f, 0f);
+            openDx = 0f;
+            openDy = 0f;
+            setCardsMotion(1f, 1f, 0f, 0f);
+        }
+        updatePillTransform();
+        // each icon and text of the pill turns back the other way, so it reads upright at the side camera (also while
+        // the cards are open upright and the pills stay there)
+        view.setContentTurn(side == SIDE_LEFT ? 90 : side == SIDE_RIGHT ? -90 : 0);
+        blur.setSuspended(edge != SIDE_NONE);
+        if (edge != SIDE_NONE) {
+            // the pixels behind a turned island are not where these read them: plain pill and cards there
+            stopBackdropSampling();
+            view.setPillBackgroundLuma(null); // no outline decision left over from the last upright sample
+        }
+        invalidateTouchRegion();
+    }
+
+    /**
+     * Where the upright cards of an island at a side camera are drawn: the island's own coordinates moved by
+     * ({@code dx}, {@code dy}) on the window, so the cards open at that camera (see the placement). 0, 0 elsewhere.
+     */
+    public void setOpenOffset(float dx, float dy) {
+        if (!isUprightWhileOpen()) {
+            dx = 0f;
+            dy = 0f;
+        }
+        openDx = dx;
+        openDy = dy;
+        if (turner.setOffset(dx, dy)) {
+            invalidateTouchRegion();
+        }
+        updatePillTransform();
+    }
+
+    /** The pills stay where the turned island has them while its cards are open upright beside the camera. */
+    private void updatePillTransform() {
+        if (!isUprightWhileOpen() || !uprightApplied) {
+            view.setPillTransform(null);
+            return;
+        }
+        Rect screen = windowBounds();
+        Matrix toTurned = new Matrix();
+        if (side == SIDE_LEFT) {
+            toTurned.setRotate(-90f);
+            toTurned.postTranslate(0f, Math.min(screen.width(), screen.height()));
+        } else {
+            toTurned.setRotate(90f);
+            toTurned.postTranslate(Math.max(screen.width(), screen.height()), 0f);
+        }
+        toTurned.postTranslate(-openDx, -openDy); // into the moved view's own coordinates
+        view.setPillTransform(toTurned);
+    }
+
+    /**
+     * The open cards only (not the pills) grow out of or shrink into a point, (px, py) in the island's own coordinates:
+     * {@code shown} 0 is gone at that point, 1 is in place.
+     */
+    public void setCardsMotion(float shown, float minScale, float px, float py) {
+        float scale = minScale + (1f - minScale) * shown;
+        for (View layer : new View[] {blur, remoteLayer}) {
+            layer.setPivotX(px);
+            layer.setPivotY(py);
+            layer.setScaleX(scale);
+            layer.setScaleY(scale);
+            layer.setAlpha(shown);
+        }
+    }
+
+    private void applyShape() {
+        int extent = Math.max(1, requestedHeight);
+        if (isUprightWhileOpen()) {
+            // the cards may open anywhere along the camera's edge: the window covers the screen, touches only the cards
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.gravity = Gravity.TOP | Gravity.LEFT;
+        } else if (!turned()) {
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = extent;
+            params.gravity = Gravity.TOP | Gravity.LEFT;
+        } else {
+            params.width = extent;
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.gravity = Gravity.TOP | (side == SIDE_LEFT ? Gravity.LEFT : Gravity.RIGHT);
+        }
         pushLayout();
     }
 
@@ -221,6 +408,7 @@ public final class IslandWindow {
     /** Call when the island's shape changed; re-reads the touchable region on the next frame. */
     public void invalidateTouchRegion() {
         view.getTouchRegion(latestRegion);
+        if (side != SIDE_NONE) toWindow(latestRegion);
         if (!latestRegion.equals(touchRegion)) {
             touchRegion.set(latestRegion);
             root.invalidate();
@@ -312,6 +500,14 @@ public final class IslandWindow {
     }
 
     public boolean setSurfaceFade(float alpha, float scale, float px, float py) {
+        if (side != SIDE_NONE) {
+            // the pivot comes in the island's own (upright) coordinates
+            point[0] = px;
+            point[1] = py;
+            turner.getMatrix().mapPoints(point);
+            px = point[0];
+            py = point[1];
+        }
         if (surfaceFader.set(alpha, scale, px, py)) {
             applySurfaceFade();
         }
@@ -326,6 +522,10 @@ public final class IslandWindow {
 
     /** Re-applies the surface fade before each frame: the surface can be recreated and lose it. */
     public boolean onPreDraw() {
+        if (turned()) {
+            if (!surfaceFader.isNeutral()) applySurfaceFade();
+            return true;
+        }
         updatePillBackgroundSampling();
         try {
             boolean material = root.isHardwareAccelerated() && view.materialBackdropRegion(materialRegion);
@@ -373,12 +573,88 @@ public final class IslandWindow {
         }
     }
 
+    /** The cutout in screen coordinates for the current rotation: the window's own insets are relative to where it is. */
+    public DisplayCutout displayCutout() {
+        try {
+            Display display = context.getDisplay();
+            DisplayCutout cutout = display != null ? display.getCutout() : null;
+            if (cutout != null) return cutout;
+        } catch (Throwable ignored) {
+            // fall back to the window insets below
+        }
+        return cutout();
+    }
+
     int rotation() {
         try {
             Display display = context.getDisplay();
             return display != null ? display.getRotation() : Surface.ROTATION_0;
         } catch (Throwable ignored) {
             return Surface.ROTATION_0;
+        }
+    }
+
+    /** Maps a region from the island's own coordinates to the window's while it is drawn turned. */
+    private void toWindow(Region region) {
+        if (region.isEmpty()) return;
+        regionPath.rewind();
+        region.getBoundaryPath(regionPath);
+        regionPath.transform(turner.getMatrix());
+        regionClip.set(-100_000, -100_000, 100_000, 100_000);
+        region.setPath(regionPath, regionClip);
+    }
+
+    /**
+     * Lays its children out upright and, for a camera on a side, turns them a quarter about its top-left corner and
+     * moves them back onto the window: measured with the window's width and height swapped, the island inside still
+     * sees a portrait status bar. Touches follow the turn on their own (the parent maps them through this matrix).
+     */
+    static final class Turner extends FrameLayout {
+        private int side = SIDE_NONE;
+        /** Extra shift of the upright island (cards opened at a side camera). */
+        private float offsetX;
+        private float offsetY;
+
+        Turner(Context context) {
+            super(context);
+            setPivotX(0f);
+            setPivotY(0f);
+        }
+
+        void setSide(int edge) {
+            side = edge;
+            setRotation(edge == SIDE_LEFT ? -90f : edge == SIDE_RIGHT ? 90f : 0f);
+            place();
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (side == SIDE_NONE) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            } else {
+                super.onMeasure(heightMeasureSpec, widthMeasureSpec);
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            place();
+        }
+
+        boolean setOffset(float dx, float dy) {
+            if (dx == offsetX && dy == offsetY) return false;
+            offsetX = dx;
+            offsetY = dy;
+            place();
+            return true;
+        }
+
+        /** After the turn the upright box lies above (left side) or left of (right side) the window: move it back. */
+        private void place() {
+            setTranslationX(side == SIDE_RIGHT ? getHeight() : side == SIDE_NONE ? offsetX : 0f);
+            setTranslationY(side == SIDE_LEFT ? getWidth() : side == SIDE_NONE ? offsetY : 0f);
         }
     }
 
@@ -390,6 +666,14 @@ public final class IslandWindow {
             super(context);
             this.listener = listener;
         }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (laidOut != null) laidOut.run();
+        }
+
+        Runnable laidOut;
 
         @Override
         protected void onConfigurationChanged(Configuration newConfig) {

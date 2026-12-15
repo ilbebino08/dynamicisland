@@ -270,6 +270,16 @@ public final class IslandController implements IslandHost, IslandWindow.Listener
         return headsUp.claims(sbn);
     }
 
+    /** Whether the island shows this notification right now or just did (its card is up, or was a moment ago). */
+    public boolean showingNotification(String key) {
+        return headsUp.showing(key);
+    }
+
+    /** As above, knowing how the system rates the notification (null when it does not say). */
+    public boolean claimsNotification(StatusBarNotification sbn, Integer importance) {
+        return headsUp.claims(sbn, importance);
+    }
+
     /** Whether the island takes this call over from Samsung's own window right now (else that window must stay). */
     private boolean islandTakesCall(StatusBarNotification sbn) {
         IslandView view = placement.view();
@@ -304,9 +314,20 @@ public final class IslandController implements IslandHost, IslandWindow.Listener
 
     /** As above, with each notification's importance (by key) where the system said what it is. */
     public void onNotificationsSnapshot(List<StatusBarNotification> all, java.util.Map<String, Integer> importance) {
+        onNotificationsSnapshot(all, importance, java.util.Collections.emptySet());
+    }
+
+    /** As above, and the keys Do Not Disturb keeps from popping up: the island does not pop them up either. */
+    public void onNotificationsSnapshot(List<StatusBarNotification> all, java.util.Map<String, Integer> importance,
+                                        java.util.Set<String> blocked) {
         headsUp.setImportance(importance);
+        headsUp.setBlocked(blocked);
         lastNotifications = new ArrayList<>(all);
         List<StatusBarNotification> snapshot = lastNotifications;
+        sources.torch.noteStockNotification(snapshot, () -> {
+            IslandView torchView = placement.view();
+            return torchView != null && torchView.isSuppressedNow();
+        });
         List<StatusBarNotification> allowed = new ArrayList<>(all.size());
         for (StatusBarNotification sbn : all) {
             if (sbn != null && ModuleSettings.appAllowed(sbn.getPackageName())) {
@@ -321,9 +342,11 @@ public final class IslandController implements IslandHost, IslandWindow.Listener
             for (StatusBarNotification sbn : snapshot) if (sbn != null) live.add(sbn.getKey());
             autoOpenCards.notifications(live);
             headsUp.setSnapshot(snapshot);
+            sources.media.updateNotificationArt(snapshot);
         };
         if (Looper.myLooper() == main.getLooper()) policies.run();
         else main.post(policies);
+        sources.oa.notePosted(snapshot);
         sources.recorder.update(all); // recording lifecycle is not an ordinary-notification app-filter rule
         sources.promoted.update(snapshot);
         sources.progress.update(allowed);
@@ -507,6 +530,7 @@ public final class IslandController implements IslandHost, IslandWindow.Listener
 
     @Override
     public void onExpandedChanged(boolean expanded) {
+        placement.onExpandedChanged(expanded);
         sources.torch.onControlsExpanded(expanded);
         haptics.tick();
         dev.android.dynamicisland.xposed.hooks.ShadeLiveCards.refreshVisibleCards();

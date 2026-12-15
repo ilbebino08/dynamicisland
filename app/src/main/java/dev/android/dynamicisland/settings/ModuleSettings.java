@@ -30,6 +30,8 @@ public final class ModuleSettings {
     public static final String KEY_EVENT_CHARGING = "event_charging";
     public static final String KEY_STOCK_CHARGING_ANIMATION = "stock_charging_animation";
     public static final String KEY_WIDE_CHARGING_POPUP = "wide_charging_popup";
+    /** The battery ring shows the level as a number instead of the lightning bolt while charging. */
+    public static final String KEY_CHARGING_PERCENT_RING = "charging_percent_ring";
     /** Experimental concurrent input; opt-in because vendor recording policies differ. */
     public static final String KEY_CONCURRENT_RECORDING_INPUT = "concurrent_recording_input";
     public static final String KEY_CHARGING_INFO = "charging_info";
@@ -38,6 +40,8 @@ public final class ModuleSettings {
     public static final String KEY_HEADSET_STAY = "headset_card_stay";
     public static final String KEY_HOTSPOT_CARD = "hotspot_card";
     public static final String KEY_UNLOCK_NOTICE = "unlock_notice";
+    /** The unlock pill shows the method glyph and an opening padlock, without words. */
+    public static final String KEY_UNLOCK_ICON_ONLY = "unlock_icon_only";
     public static final String KEY_PEEK_PROGRESS = "peek_progress";
     public static final String KEY_PEEK_PULL_BUTTONS = "peek_pull_buttons";
     public static final String KEY_PROGRESS_FOREGROUND = "progress_foreground";
@@ -56,8 +60,16 @@ public final class ModuleSettings {
     public static final int MATERIAL_FROSTED = 0, MATERIAL_CLASSIC = 1;
     /** Keep active content visible when a portrait app hides the status bar. */
     public static final String KEY_SHOW_IN_FULLSCREEN = "show_in_fullscreen";
+    public static final String KEY_SHOW_IN_LANDSCAPE = "show_in_landscape";
+    /** In landscape the island stays at the camera on the side of the screen, turned with the phone. */
+    public static final String KEY_LANDSCAPE_AT_CAMERA = "landscape_at_camera";
     /** Plays the animations of version 0.1.3 and before instead of the smoothed ones. */
     public static final String KEY_LEGACY_ANIMATION = "legacy_animation";
+    /** How fast the island moves, in percent of the designed speed (50 to 200). */
+    public static final String KEY_ANIMATION_SPEED = "animation_speed";
+    public static final int ANIMATION_SPEED_MIN = 50;
+    public static final int ANIMATION_SPEED_MAX = 200;
+    public static final int ANIMATION_SPEED_DEFAULT = 100;
     public static final String KEY_I_MODE = "i_mode";
     /** Keeps an empty pill around the camera while nothing is happening (default off). */
     public static final String KEY_ALWAYS_VISIBLE = "always_visible_island";
@@ -82,6 +94,14 @@ public final class ModuleSettings {
     public static final int TRANSITION_BLUR_ALWAYS = 1;
     public static final int TRANSITION_BLUR_OFF = 2;
     public static final String KEY_PILL_X_DP = "pill_x_dp";
+    /** A foldable's unfolded (large) screen keeps its own position and camera calibration. */
+    public static final String KEY_SEPARATE_UNFOLDED_POSITION = "separate_unfolded_position";
+    /** Suffix of the keys that hold the unfolded screen's values; a missing one falls back to the shared value. */
+    public static final String UNFOLDED_SUFFIX = "_unfolded";
+    /** Preview intent extra: the values are those of the unfolded screen. */
+    public static final String EXTRA_PREVIEW_UNFOLDED = "preview_unfolded";
+    /** Screens whose shortest side is at least this wide (dp) are the large, unfolded profile. */
+    public static final float UNFOLDED_MIN_WIDTH_DP = 600.0f;
     public static final String KEY_PILL_Y_DP = "pill_y_dp";
     /** Wall-clock time until which the position page is open; a slower way (the settings file) to ask for the sample. */
     public static final String KEY_PILL_PREVIEW_UNTIL = "pill_preview_until";
@@ -149,6 +169,8 @@ public final class ModuleSettings {
     public static final int DEFAULT_GLOW_STRENGTH = 45;
     public static final int DEFAULT_GLOW_MOTION = 50;
     public static final String KEY_ALL_NOTIFICATIONS = "all_notifications_island";
+    /** With all notifications: also a card for notifications the system rates as silent (as before 0.1.17). */
+    public static final String KEY_SILENT_NOTIFICATION_CARDS = "silent_notification_cards";
     public static final String KEY_SYSTEM_POPUP_STYLE = "system_popup_style";
     public static final String KEY_PROGRESS_NOTIFICATIONS = "progress_notifications";
     public static final String KEY_HIDE_PROGRESS_ORIGINALS = "hide_progress_originals";
@@ -202,6 +224,7 @@ public final class ModuleSettings {
     private static volatile boolean eventCharging = true;
     private static volatile boolean stockChargingAnimation;
     private static volatile boolean wideChargingPopup = true;
+    private static volatile boolean chargingPercentInRing;
     private static volatile boolean concurrentRecordingInput;
     private static volatile boolean chargingInfo;
     private static volatile boolean chargingStats;
@@ -209,6 +232,7 @@ public final class ModuleSettings {
     private static volatile boolean headsetStay;
     private static volatile boolean hotspotCard;
     private static volatile boolean unlockNotice;
+    private static volatile boolean unlockIconOnly;
     private static volatile boolean peekProgress;
     private static volatile boolean peekPullButtons;
     private static volatile boolean progressForeground;
@@ -220,6 +244,8 @@ public final class ModuleSettings {
     private static volatile boolean stillMusic, staticWaveform, limitFrameRate, stillIcons;
     private static volatile int materialStyle = MATERIAL_CLASSIC;
     private static volatile boolean showInFullscreen;
+    private static volatile boolean showInLandscape;
+    private static volatile boolean landscapeAtCamera;
     private static volatile boolean legacyAnimation;
     private static volatile boolean iMode;
     private static volatile boolean alwaysVisible;
@@ -230,6 +256,7 @@ public final class ModuleSettings {
     private static volatile boolean swipeDownOpens = true;
     private static volatile boolean headsUpIsland = true;
     private static volatile boolean allNotifications;
+    private static volatile boolean silentNotificationCards;
     private static volatile boolean systemPopupStyle;
     private static volatile boolean foregroundNotifications;
     private static volatile boolean autoOpenCards;
@@ -266,6 +293,11 @@ public final class ModuleSettings {
     private static volatile int holeDDp = HOLE_D_DEFAULT_DP;
     private static volatile int holeXDp;
     private static volatile int holeYDp;
+    private static volatile boolean separateUnfolded;
+    /** The island is on a large (unfolded) screen now; set by System UI's placement from the window bounds. */
+    private static volatile boolean largeScreen;
+    /** The unfolded screen's anchor, x, y, hole mode, hole diameter, hole x and hole y; see {@link #UNFOLDED_KEYS}. */
+    private static volatile int[] unfolded;
     private static volatile int holeTextPaddingDp;
     private static volatile int pillHPct;
     private static volatile int pillMinWDp;
@@ -315,13 +347,23 @@ public final class ModuleSettings {
     public static void applyPlacementPreview(android.content.Intent i) {
         keepHoleWhenMoved = i.getBooleanExtra(KEY_KEEP_HOLE_WHEN_MOVED, keepHoleWhenMoved);
         holeTextPaddingDp = clampHoleTextPadding(i.getIntExtra(KEY_HOLE_TEXT_PADDING_DP, holeTextPaddingDp));
-        holeMode = Math.max(HOLE_AUTO, Math.min(HOLE_NONE, i.getIntExtra(KEY_HOLE_MODE, holeMode)));
-        holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, i.getIntExtra(KEY_HOLE_D_DP, holeDDp)));
-        holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, i.getIntExtra(KEY_HOLE_X_DP, holeXDp)));
-        holeYDp = Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, i.getIntExtra(KEY_HOLE_Y_DP, holeYDp)));
-        pillAnchor = Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, i.getIntExtra(KEY_PILL_ANCHOR, pillAnchor)));
-        pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, i.getIntExtra(KEY_PILL_X_DP, pillXDp)));
-        pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, i.getIntExtra(KEY_PILL_Y_DP, pillYDp)));
+        if (i.getBooleanExtra(EXTRA_PREVIEW_UNFOLDED, false)) {
+            // the page sends this only while the switch is on: System UI may not have read the switch from the file yet
+            separateUnfolded = true;
+            // the page is open on the unfolded screen: its own values move, the folded screen's stay
+            int[] base = unfolded != null ? unfolded : new int[] {pillAnchor, pillXDp, pillYDp, holeMode, holeDDp, holeXDp, holeYDp};
+            unfolded = clampedPlacement(i.getIntExtra(KEY_PILL_ANCHOR, base[0]), i.getIntExtra(KEY_PILL_X_DP, base[1]),
+                    i.getIntExtra(KEY_PILL_Y_DP, base[2]), i.getIntExtra(KEY_HOLE_MODE, base[3]), i.getIntExtra(KEY_HOLE_D_DP, base[4]),
+                    i.getIntExtra(KEY_HOLE_X_DP, base[5]), i.getIntExtra(KEY_HOLE_Y_DP, base[6]));
+        } else {
+            holeMode = Math.max(HOLE_AUTO, Math.min(HOLE_NONE, i.getIntExtra(KEY_HOLE_MODE, holeMode)));
+            holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, i.getIntExtra(KEY_HOLE_D_DP, holeDDp)));
+            holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, i.getIntExtra(KEY_HOLE_X_DP, holeXDp)));
+            holeYDp = Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, i.getIntExtra(KEY_HOLE_Y_DP, holeYDp)));
+            pillAnchor = Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, i.getIntExtra(KEY_PILL_ANCHOR, pillAnchor)));
+            pillXDp = Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, i.getIntExtra(KEY_PILL_X_DP, pillXDp)));
+            pillYDp = Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, i.getIntExtra(KEY_PILL_Y_DP, pillYDp)));
+        }
         pillHPct = Math.max(PILL_H_MIN_PCT, Math.min(PILL_H_MAX_PCT, i.getIntExtra(KEY_PILL_H_PCT, pillHPct)));
         pillMinWDp = Math.max(0, Math.min(PILL_MIN_W_MAX_DP, i.getIntExtra(KEY_PILL_MIN_W_DP, pillMinWDp)));
         pillMaxWDp = clampMaxWidth(i.getIntExtra(KEY_PILL_MAX_W_DP, pillMaxWDp));
@@ -406,44 +448,81 @@ public final class ModuleSettings {
         return keepHoleWhenMoved;
     }
 
+    /** The keys a foldable's unfolded screen keeps separately, in the order of the values in {@link #unfolded}. */
+    public static final String[] UNFOLDED_KEYS = {KEY_PILL_ANCHOR, KEY_PILL_X_DP, KEY_PILL_Y_DP, KEY_HOLE_MODE, KEY_HOLE_D_DP,
+            KEY_HOLE_X_DP, KEY_HOLE_Y_DP};
+
+    /** Tells which screen the island is on now (System UI's placement, from its window bounds). */
+    public static void setLargeScreen(boolean large) {
+        largeScreen = large;
+    }
+
+    /** True when the shortest side of a screen of this size makes it the unfolded profile. */
+    public static boolean isLargeScreen(int widthPx, int heightPx, float density) {
+        return density > 0 && Math.min(widthPx, heightPx) / density >= UNFOLDED_MIN_WIDTH_DP;
+    }
+
+    public static boolean separateUnfoldedPosition() {
+        ensureStarted();
+        return separateUnfolded;
+    }
+
+    /** The unfolded screen's value at {@code index} of {@link #UNFOLDED_KEYS} when that profile applies now, else null. */
+    private static Integer unfoldedValue(int index) {
+        int[] values = unfolded;
+        return separateUnfolded && largeScreen && values != null ? values[index] : null;
+    }
+
+    private static int pick(int index, int shared) {
+        Integer own = unfoldedValue(index);
+        return own != null ? own : shared;
+    }
+
+    private static int[] clampedPlacement(int anchor, int x, int y, int mode, int d, int hx, int hy) {
+        return new int[] {Math.max(ANCHOR_AUTO, Math.min(ANCHOR_RIGHT, anchor)), Math.max(-PILL_X_MAX_DP, Math.min(PILL_X_MAX_DP, x)),
+                Math.max(PILL_Y_MIN_DP, Math.min(PILL_Y_MAX_DP, y)), Math.max(HOLE_AUTO, Math.min(HOLE_NONE, mode)),
+                Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, d)), Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, hx)),
+                Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, hy))};
+    }
+
     public static int holeMode() {
         ensureStarted();
-        return holeMode;
+        return pick(3, holeMode);
     }
 
     /** Diameter of the camera hole in dp when it is set by hand. */
     public static int holeDiameterDp() {
         ensureStarted();
-        return holeDDp;
+        return pick(4, holeDDp);
     }
 
     /** Sideways shift of the hole from the middle of the screen, in dp. */
     public static int holeXDp() {
         ensureStarted();
-        return holeXDp;
+        return pick(5, holeXDp);
     }
 
     /** Vertical shift of the hole from the middle of the status bar, in dp. */
     public static int holeYDp() {
         ensureStarted();
-        return holeYDp;
+        return pick(6, holeYDp);
     }
 
     public static int pillAnchor() {
         ensureStarted();
-        return pillAnchor;
+        return pick(0, pillAnchor);
     }
 
     /** Horizontal shift of the island in dp (positive = right). */
     public static int pillXDp() {
         ensureStarted();
-        return pillXDp;
+        return pick(1, pillXDp);
     }
 
     /** Vertical shift of the island in dp (positive = down). */
     public static int pillYDp() {
         ensureStarted();
-        return pillYDp;
+        return pick(2, pillYDp);
     }
 
     public static void setOnSwitchesChanged(Runnable listener) {
@@ -664,6 +743,7 @@ public final class ModuleSettings {
             stillIcons = source.getBoolean(KEY_STILL_ICONS, false);
             materialStyle = readMaterialStyle(source);
             legacyAnimation = source.getBoolean(KEY_LEGACY_ANIMATION, false);
+            applyAnimationSpeed(source);
             iMode = source.getBoolean(KEY_I_MODE, false);
             alwaysVisible = source.getBoolean(KEY_ALWAYS_VISIBLE, false);
             notchStyle = source.getBoolean(KEY_NOTCH_STYLE, false);
@@ -676,6 +756,7 @@ public final class ModuleSettings {
             headsUpIsland = source.getBoolean(KEY_HEADS_UP_ISLAND, true);
             progressNotifications = source.getBoolean(KEY_PROGRESS_NOTIFICATIONS, true);
             allNotifications = source.getBoolean(KEY_ALL_NOTIFICATIONS, false);
+            silentNotificationCards = source.getBoolean(KEY_SILENT_NOTIFICATION_CARDS, false);
             systemPopupStyle = source.getBoolean(KEY_SYSTEM_POPUP_STYLE, false);
             hideProgressOriginals = source.getBoolean(KEY_HIDE_PROGRESS_ORIGINALS, true);
             smartRules = source.getBoolean(KEY_SMART_RULES, true);
@@ -685,9 +766,15 @@ public final class ModuleSettings {
             int anchorBefore = pillAnchor;
             int xBefore = pillXDp;
             int yBefore = pillYDp;
+            int unfoldedBefore = java.util.Arrays.hashCode(unfolded) * 31 + (separateUnfolded ? 1 : 0);
+            separateUnfolded = source.getBoolean(KEY_SEPARATE_UNFOLDED_POSITION, false);
             int textPaddingBefore = holeTextPaddingDp;
             boolean fullscreenBefore = showInFullscreen;
+            boolean landscapeBefore = showInLandscape;
+            boolean atCameraBefore = landscapeAtCamera;
             showInFullscreen = source.getBoolean(KEY_SHOW_IN_FULLSCREEN, false);
+            showInLandscape = source.getBoolean(KEY_SHOW_IN_LANDSCAPE, false);
+            landscapeAtCamera = source.getBoolean(KEY_LANDSCAPE_AT_CAMERA, false);
             boolean previewBefore = placementPreviewActive();
             previewWallUntil = source.getLong(KEY_PILL_PREVIEW_UNTIL, 0L);
             if (!placementPreviewActive()) {
@@ -704,11 +791,17 @@ public final class ModuleSettings {
                 holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, source.getInt(KEY_HOLE_X_DP, 0)));
                 holeYDp = Math.max(HOLE_Y_MIN_DP, Math.min(HOLE_Y_MAX_DP, source.getInt(KEY_HOLE_Y_DP, 0)));
                 holeTextPaddingDp = clampHoleTextPadding(source.getInt(KEY_HOLE_TEXT_PADDING_DP, 0));
+                // the unfolded screen's own values; one never set follows the shared value
+                unfolded = clampedPlacement(source.getInt(KEY_PILL_ANCHOR + UNFOLDED_SUFFIX, pillAnchor),
+                        source.getInt(KEY_PILL_X_DP + UNFOLDED_SUFFIX, pillXDp), source.getInt(KEY_PILL_Y_DP + UNFOLDED_SUFFIX, pillYDp),
+                        source.getInt(KEY_HOLE_MODE + UNFOLDED_SUFFIX, holeMode), source.getInt(KEY_HOLE_D_DP + UNFOLDED_SUFFIX, holeDDp),
+                        source.getInt(KEY_HOLE_X_DP + UNFOLDED_SUFFIX, holeXDp), source.getInt(KEY_HOLE_Y_DP + UNFOLDED_SUFFIX, holeYDp));
             }
             Runnable placementListener = onPlacementChanged;
             if (placementListener != null && (anchorBefore != pillAnchor || xBefore != pillXDp || yBefore != pillYDp
-                    || fullscreenBefore != showInFullscreen
+                    || fullscreenBefore != showInFullscreen || landscapeBefore != showInLandscape || atCameraBefore != landscapeAtCamera
                     || textPaddingBefore != holeTextPaddingDp || keepHoleBefore != keepHoleWhenMoved
+                    || unfoldedBefore != java.util.Arrays.hashCode(unfolded) * 31 + (separateUnfolded ? 1 : 0)
                     || previewBefore != placementPreviewActive()
                     || sizeBefore != pillHPct * 1_000_000 + pillMinWDp * 1000 + pillMaxWDp + (keepPillWidth ? 1 : 0) * 100_000_000
                     || holeBefore != holeMode * 1_000_000 + holeDDp * 10_000 + holeXDp * 100 + holeYDp)) {
@@ -768,6 +861,7 @@ public final class ModuleSettings {
         previewProcess = true;
         systemPopupStyle = settings.getBoolean(KEY_SYSTEM_POPUP_STYLE, false);
         legacyAnimation = settings.getBoolean(KEY_LEGACY_ANIMATION, false);
+        applyAnimationSpeed(settings);
         iMode = settings.getBoolean(KEY_I_MODE, false);
         alwaysVisible = settings.getBoolean(KEY_ALWAYS_VISIBLE, false);
         notchStyle = settings.getBoolean(KEY_NOTCH_STYLE, false);
@@ -785,6 +879,8 @@ public final class ModuleSettings {
         materialStyle = readMaterialStyle(settings);
         torchStyle = settings.getInt(KEY_TORCH_STYLE, 0) == 1 ? 1 : 0;
         showInFullscreen = settings.getBoolean(KEY_SHOW_IN_FULLSCREEN, false);
+        showInLandscape = settings.getBoolean(KEY_SHOW_IN_LANDSCAPE, false);
+        landscapeAtCamera = settings.getBoolean(KEY_LANDSCAPE_AT_CAMERA, false);
         eventCharging = settings.getBoolean(KEY_EVENT_CHARGING, true);
         readOptionalDeviceSettings(settings);
         keepHoleWhenMoved = settings.getBoolean(KEY_KEEP_HOLE_WHEN_MOVED, false);
@@ -843,15 +939,24 @@ public final class ModuleSettings {
     }
     public static boolean frostedMaterial() { ensureStarted(); return materialStyle == MATERIAL_FROSTED; }
     public static boolean showInFullscreen() { ensureStarted(); return showInFullscreen; }
+    public static boolean showInLandscape() { ensureStarted(); return showInLandscape; }
+
+    /** With {@link #showInLandscape}: the island stays at the camera on the side, drawn turned with the phone. */
+    public static boolean landscapeAtCamera() {
+        ensureStarted();
+        return showInLandscape && landscapeAtCamera;
+    }
     public static boolean chargingInfo() { ensureStarted(); return eventCharging && chargingInfo; }
     public static boolean stockChargingAnimation() { ensureStarted(); return stockChargingAnimation; }
     public static boolean wideChargingPopup() { ensureStarted(); return wideChargingPopup; }
+    public static boolean chargingPercentInRing() { ensureStarted(); return chargingPercentInRing; }
     public static boolean concurrentRecordingInput() { ensureStarted(); return concurrentRecordingInput && !lowPerformance; }
     public static boolean chargingStats() { return chargingInfo() && chargingStats; }
     public static boolean eventHeadset() { ensureStarted(); return eventHeadset; }
     /** The headset card stays while a wired/USB headset is plugged in (needs the headset events). */
     public static boolean hotspotCard() { ensureStarted(); return hotspotCard; }
     public static boolean unlockNotice() { ensureStarted(); return unlockNotice; }
+    public static boolean unlockIconOnly() { ensureStarted(); return unlockIconOnly; }
     /** A notification card shows the notification's own progress bar. */
     public static boolean peekProgress() { ensureStarted(); return peekProgress; }
     /** A notification card shows its buttons only once it is pulled down. */
@@ -874,6 +979,7 @@ public final class ModuleSettings {
         cardCornerRadiusDp = Math.max(0, Math.min(48, source.getInt(KEY_CARD_CORNER_RADIUS_DP, 28)));
         stockChargingAnimation = source.getBoolean(KEY_STOCK_CHARGING_ANIMATION, false);
         wideChargingPopup = source.getBoolean(KEY_WIDE_CHARGING_POPUP, true);
+        chargingPercentInRing = source.getBoolean(KEY_CHARGING_PERCENT_RING, false);
         concurrentRecordingInput = source.getBoolean(KEY_CONCURRENT_RECORDING_INPUT, false);
         chargingInfo = source.getBoolean(KEY_CHARGING_INFO, false);
         chargingStats = source.getBoolean(KEY_CHARGING_STATS, false);
@@ -881,6 +987,7 @@ public final class ModuleSettings {
         headsetStay = source.getBoolean(KEY_HEADSET_STAY, false);
         hotspotCard = source.getBoolean(KEY_HOTSPOT_CARD, false);
         unlockNotice = source.getBoolean(KEY_UNLOCK_NOTICE, false);
+        unlockIconOnly = source.getBoolean(KEY_UNLOCK_ICON_ONLY, false);
         peekProgress = source.getBoolean(KEY_PEEK_PROGRESS, false);
         peekPullButtons = source.getBoolean(KEY_PEEK_PULL_BUTTONS, false);
         progressForeground = source.getBoolean(KEY_PROGRESS_FOREGROUND, false);
@@ -925,20 +1032,20 @@ public final class ModuleSettings {
     private static String lastSwitches;
 
     private static String switchSignature() {
-        return "" + ambientGlow + glowAlbum + glowFollowTheme + glowStrength + "/motion=" + glowMotion + "/musicOnly=" + glowMusicOnly + "/" + glowColour + lowPerformance + "/light=" + stillMusic + staticWaveform + limitFrameRate + stillIcons + foregroundNotifications + autoOpenCards + autoOpenS + experimentalRecovery + compactEventIcons + hideBatteryIcon + accentCustom + accentColor + "/system=" + accentSystem + systemAccent + eventCharging + eventRinger + eventBluetooth + eventToggles + torchPill + "/torchStyle=" + torchStyle + headsUpIsland + allNotifications + systemPopupStyle + progressNotifications + hideProgressOriginals
+        return "" + ambientGlow + glowAlbum + glowFollowTheme + glowStrength + "/motion=" + glowMotion + "/musicOnly=" + glowMusicOnly + "/" + glowColour + lowPerformance + "/light=" + stillMusic + staticWaveform + limitFrameRate + stillIcons + foregroundNotifications + autoOpenCards + autoOpenS + experimentalRecovery + compactEventIcons + hideBatteryIcon + accentCustom + accentColor + "/system=" + accentSystem + systemAccent + eventCharging + eventRinger + eventBluetooth + eventToggles + torchPill + "/torchStyle=" + torchStyle + headsUpIsland + allNotifications + silentNotificationCards + systemPopupStyle + progressNotifications + hideProgressOriginals
                 + smartRules + privacyIndicator + privacyLocation + privacyInApp + otpCard + otpAutoCopy + thirdPartyCalls + "/incomingCalls=" + incomingCallCards + "/screenRecording=" + screenRecordingCard + visualizer + colorIcons + shadeMedia + cardHeader
-                + "/devices=" + chargingInfo + "/" + chargingStats + "/" + eventHeadset + "/" + headsetStay + "/hotspot=" + hotspotCard + "/unlock=" + unlockNotice + "/peekProgress=" + peekProgress + "/peekPullButtons=" + peekPullButtons + "/progressForeground=" + progressForeground + "/progressAny=" + progressAny + "/stockCharging=" + stockChargingAnimation + "/recordingInput=" + concurrentRecordingInput
+                + "/devices=" + chargingInfo + "/" + chargingStats + "/" + eventHeadset + "/" + headsetStay + "/hotspot=" + hotspotCard + "/unlock=" + unlockNotice + "/" + unlockIconOnly + "/peekProgress=" + peekProgress + "/peekPullButtons=" + peekPullButtons + "/progressForeground=" + progressForeground + "/progressAny=" + progressAny + "/stockCharging=" + stockChargingAnimation + "/" + chargingPercentInRing + "/recordingInput=" + concurrentRecordingInput
                 + "/alwaysVisible=" + alwaysVisible + "/notch=" + notchStyle + "/popup=" + popupSeconds + "/chargingText=" + chargingText + "/swipeUpHides=" + swipeUpHides + "/swipeDownOpens=" + swipeDownOpens + "/iMotion=" + iMode + "/material=" + materialStyle + "/roundness=" + customCardRoundness + "/" + cardCornerRadiusDp + "/outline=" + pillOutlineMode + "/blur=" + transitionBlurMode + "/" + appFilter.onlyListed() + appFilter.size();
     }
 
     /** One line in the event log whenever the values the module runs on differ from the last read. */
     private static void logChanges(SharedPreferences source) {
-        String now = "glow=" + ambientGlow + "/" + glowAlbum + "/" + glowFollowTheme + "/" + glowStrength + "/" + glowColour + "/motion=" + glowMotion + "/musicOnly=" + glowMusicOnly + " lowPerformance=" + lowPerformance + " haptics=" + haptics + " legacyAnimation=" + legacyAnimation + " visualizer=" + visualizer + " cardHeader=" + cardHeader
+        String now = "glow=" + ambientGlow + "/" + glowAlbum + "/" + glowFollowTheme + "/" + glowStrength + "/" + glowColour + "/motion=" + glowMotion + "/musicOnly=" + glowMusicOnly + " lowPerformance=" + lowPerformance + " haptics=" + haptics + " legacyAnimation=" + legacyAnimation + " speed=" + Math.round(dev.android.dynamicisland.island.graphics.Spring.pace() * 100) + " visualizer=" + visualizer + " cardHeader=" + cardHeader
                 + " recovery=" + experimentalRecovery + " foregroundNotifications=" + foregroundNotifications + " autoOpen=" + autoOpenCards + " customAccent=" + accentCustom + " hideBattery=" + hideBatteryIcon + " systemPopupStyle=" + systemPopupStyle + " headsUpIsland=" + headsUpIsland + " progress=" + progressNotifications + " hideOriginals=" + hideProgressOriginals
                 + " smartRules=" + smartRules + " otp=" + otpCard + "/" + otpAutoCopy + " calls3p=" + thirdPartyCalls + " incomingCalls=" + incomingCallCards + " screenRecording=" + screenRecordingCard + " peekPullButtons=" + peekPullButtons
                 + " privacy=" + privacyIndicator + "/" + privacyLocation + " events=" + eventCharging + "/" + eventRinger + "/" + eventBluetooth
                 + " pill=" + pillAnchor + "/" + pillXDp + "/" + pillYDp + " size=" + pillHPct + "/" + pillMinWDp + "/" + pillMaxWDp + "/" + keepPillWidth + " hole=" + holeMode + "/" + holeDDp + "/" + holeXDp + "/" + holeYDp + " pausedS=" + pausedTimeoutS + " collapseS=" + autoCollapseS + " rules=" + rulesConfig.revision
-                + " pillOutline=" + pillOutlineMode + " showInFullscreen=" + showInFullscreen + " appFilter=" + (appFilter.onlyListed() ? "only " : "except ") + appFilter.size();
+                + " pillOutline=" + pillOutlineMode + " showInFullscreen=" + showInFullscreen + " showInLandscape=" + showInLandscape + " appFilter=" + (appFilter.onlyListed() ? "only " : "except ") + appFilter.size();
         Diagnostics.fact("pill outline mode", Integer.toString(pillOutlineMode));
         Diagnostics.fact("island presentation", iMode ? "iMotion" : "stack");
         Diagnostics.fact("card material selected", materialStyle == MATERIAL_CLASSIC ? "classic" : "frosted");
@@ -1093,6 +1200,12 @@ public final class ModuleSettings {
         return allNotifications;
     }
 
+    /** With {@link #allNotifications}: notifications the system rates as silent get a card too. */
+    public static boolean silentNotificationCards() {
+        ensureStarted();
+        return silentNotificationCards;
+    }
+
     public static boolean eventToggles() {
         ensureStarted();
         return eventToggles;
@@ -1149,6 +1262,17 @@ public final class ModuleSettings {
     public static boolean swipeUpHides() { ensureStarted(); return swipeUpHides; }
     /** A swipe down on the small pill opens its cards instead of pulling the notification panel (default on). */
     public static boolean swipeDownOpens() { ensureStarted(); return swipeDownOpens; }
+
+    /** The stored animation speed in percent, kept in range. */
+    public static int readAnimationSpeed(SharedPreferences source) {
+        int pct = source.getInt(KEY_ANIMATION_SPEED, ANIMATION_SPEED_DEFAULT);
+        return Math.max(ANIMATION_SPEED_MIN, Math.min(ANIMATION_SPEED_MAX, pct));
+    }
+
+    /** Every island spring and the steps timed with them play at the user's animation speed. */
+    public static void applyAnimationSpeed(SharedPreferences source) {
+        dev.android.dynamicisland.island.graphics.Spring.setPace(readAnimationSpeed(source) / 100f);
+    }
 
     public static boolean legacyAnimation() {
         ensureStarted();
