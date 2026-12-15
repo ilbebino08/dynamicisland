@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pos_keep_cutout">Mantieni lo spazio per il notch</string>
+    <string name="pos_keep_cutout_sum">Tieni icone e testo lontani dalla fotocamera quando sposti l’isola.</string>
+</resources>

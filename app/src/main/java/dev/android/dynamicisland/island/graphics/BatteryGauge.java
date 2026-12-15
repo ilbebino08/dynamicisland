@@ -13,7 +13,7 @@ public final class BatteryGauge {
 
     public void setColorFilter(ColorFilter filter) { stroke.setColorFilter(filter); text.setColorFilter(filter); }
 
-    public void draw(Canvas canvas, float cx, float cy, float diameter, int percent, int colour,
+    public void draw(Canvas canvas, float cx, float cy, float diameter, float percent, int colour,
                      float alpha, boolean number, boolean bolt) {
         if (diameter <= 0) return;
         float thickness = Math.max(1.5f, diameter * .08f);
@@ -31,7 +31,7 @@ public final class BatteryGauge {
         text.setStyle(Paint.Style.FILL);
         text.setColor(Colors.withAlpha(number ? Colors.WHITE : colour, alpha));
         if (number) {
-            String value = percent >= 0 ? percent + "%" : "—";
+            String value = percent >= 0 ? Math.round(percent) + "%" : "—";
             text.setTypeface(Fonts.of(600));
             text.setTextAlign(Paint.Align.CENTER);
             text.setTextSize(diameter * .28f);

@@ -162,6 +162,7 @@ final class SettingsSearchCatalog {
         add(Route.POSITION,R.string.pos_where,R.string.pos_sum,R.string.search_terms_position,0,R.string.pos_auto,R.string.pos_center,R.string.pos_left,R.string.pos_right);
         add(Route.POSITION,R.string.pos_shift_x,0,R.string.search_terms_position,0);
         add(Route.POSITION,R.string.pos_shift_y,0,R.string.search_terms_position,0);
+        add(Route.POSITION,R.string.pos_keep_cutout,R.string.pos_keep_cutout_sum,R.string.search_terms_camera,0);
         add(Route.POSITION,R.string.size_height,R.string.size_note,R.string.search_terms_shape,0);
         add(Route.POSITION,R.string.size_min,0,R.string.search_terms_shape,0);
         add(Route.POSITION,R.string.size_max,0,R.string.search_terms_shape,0);

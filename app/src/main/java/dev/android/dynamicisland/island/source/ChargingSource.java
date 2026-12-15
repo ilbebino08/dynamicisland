@@ -215,8 +215,14 @@ public final class ChargingSource {
         item.trailing = IslandItem.Trailing.TEXT;
         double power = volts * currentMa / 1000;
         if (power > 300) power = Double.NaN;
-        item.trailingText = Double.isFinite(power) ? number(power, 0) + "W" : level >= 0 ? percent(level) : null;
-        if (Double.isFinite(power) && level >= 0) item.compactLabel = item.trailingText;
+        // Keep one decimal below a watt. If even a tenth would round to zero, show the battery level.
+        double magnitude = Math.abs(power);
+        if (Double.isFinite(power) && magnitude >= 0.05) {
+            item.trailingText = number(power, magnitude < 1 ? 1 : 0) + "W";
+            if (level >= 0) item.compactLabel = item.trailingText;
+        } else if (level >= 0) {
+            item.trailingText = percent(level);
+        }
         String live = textLines ? nowLine(power) : text("island_charge_live", value(currentMa, "mA"), value(power, "W"), value(temperature, "°C"));
         item.subtitle = live;
         if (statistics && session != null) {

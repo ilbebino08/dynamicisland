@@ -55,7 +55,7 @@ public final class PixelBudsBatteryBridge {
                             if (frames == null || socket == null || !socket.isConnected()
                                     || !address.equals(socket.getRemoteDevice().getAddress())
                                     || !PixelBudsMaestro.supportsChannel(frames.channel)
-                                    || mode != PixelBudsSource.nextMode(frames.mode)) continue;
+                                    || mode == frames.mode) continue;
                             long now = SystemClock.uptimeMillis();
                             if (frames.requestedMode != 0 && now - frames.requestedAt < 2_000) return;
                             frames.callId = nextCallId++;

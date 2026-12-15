@@ -26,6 +26,16 @@ public class PixelBudsMaestroTest {
         assertArrayEquals(new int[] {100, 100, 60}, packet.batteries());
     }
 
+    // OpenControl CAP-065, frame 5874. Only the right bud reports with the left in the closed case.
+    @Test public void runtimeInfoKeepsTheMissingBudAndCaseUnavailable() {
+        byte[] snapshot = hex("180032061a04086410013a0408001800");
+        var packet = new PixelBudsMaestro.Packet(21, PixelBudsMaestro.BATTERY, PixelBudsMaestro.STREAM, 0, 0, snapshot);
+        assertArrayEquals(new int[] {-1, 100, -1}, PixelBudsBatteryBridge.batteryLevels(packet));
+        byte[] noSnapshot = hex("18003a0408001800");
+        packet = new PixelBudsMaestro.Packet(21, PixelBudsMaestro.BATTERY, PixelBudsMaestro.STREAM, 0, 0, noSnapshot);
+        assertNull(PixelBudsBatteryBridge.batteryLevels(packet));
+    }
+
     @Test public void companionRelayOnlyEmitsCompleteBatteryFrames() {
         PixelBudsBatteryBridge.Frames stream = new PixelBudsBatteryBridge.Frames();
         byte[] settings = hex("7e00a5032a0422026802080710151dea71de7d5e25f5ad2128cbb358d57e");

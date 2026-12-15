@@ -5,10 +5,6 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ImageSpan;
-import dev.android.dynamicisland.island.IslandText;
 import dev.android.dynamicisland.xposed.XLog;
 
 /** Google artwork stays in the companion APK. */
@@ -16,9 +12,13 @@ final class PixelBudsIcons {
     private static final String[] COMPONENTS = {
             "gs_tws_left_bud_vd_theme_24", "gs_tws_right_bud_vd_theme_24", "gs_tws_case_vd_theme_24"
     };
-    private static final char FIRST_MARKER = '\ue000';
+    /** Rail order: transparency, off, noise cancellation. */
+    private static final String[] MODES = {
+            "gs_noise_aware_vd_theme_24", "gs_noise_control_off_vd_theme_24", "gs_noise_control_on_vd_theme_24"
+    };
     final Drawable pair;
-    private final Drawable[] components = new Drawable[COMPONENTS.length];
+    final Drawable[] components = new Drawable[COMPONENTS.length];
+    final Drawable[] modes = new Drawable[MODES.length];
 
     PixelBudsIcons(Context context) {
         Resources resources;
@@ -39,6 +39,10 @@ final class PixelBudsIcons {
             }
             components[i] = icon;
         }
+        for (int i = 0; i < MODES.length; i++) {
+            modes[i] = load(resources, MODES[i]);
+            if (modes[i] != null) loaded++;
+        }
         XLog.d("Pixel Buds 2a: Google icons loaded " + loaded);
     }
 
@@ -52,25 +56,5 @@ final class PixelBudsIcons {
         } catch (RuntimeException ignored) {
             return null;
         }
-    }
-
-    CharSequence batteryDescription(Context context, String left, String right, String chargingCase) {
-        return batteryDescription(context, components, left, right, chargingCase);
-    }
-
-    static CharSequence batteryDescription(Context context, Drawable[] icons, String... levels) {
-        for (int i = 0; i < icons.length; i++) {
-            if (icons[i] != null) levels[i] = (char) (FIRST_MARKER + i) + " " + levels[i];
-        }
-        String text = IslandText.get(context, "island_buds_battery", (Object[]) levels);
-        SpannableString description = new SpannableString(text);
-        for (int i = 0; i < icons.length; i++) {
-            int index = text.indexOf(FIRST_MARKER + i);
-            if (index >= 0) {
-                description.setSpan(new ImageSpan(icons[i], ImageSpan.ALIGN_CENTER), index, index + 1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-        }
-        return description;
     }
 }

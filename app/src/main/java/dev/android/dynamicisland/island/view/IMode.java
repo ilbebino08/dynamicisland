@@ -122,8 +122,8 @@ final class IMode {
         Node(IslandView view, IslandItem item) { refresh(view, item); }
         void refresh(IslandView view, IslandItem next) {
             item = next;
-            compact = new CompactContent(view, next);
-            bubble = new BubbleContent(view, next);
+            compact = new CompactContent(view, next, compact);
+            bubble = new BubbleContent(view, next, bubble);
         }
         void bounds(RectF r) {
             float appear=.48f+.52f*IslandView.clamp01(presence.value());
@@ -229,7 +229,7 @@ final class IMode {
     private void followPopup() {
         IslandItem winner=null;
         for(IslandItem item:activities) {
-            if(!item.transientPopup) continue;
+            if(!item.takesCompactFocus()) continue;
             if(winner==null || item.priority()>winner.priority()
                     || item.priority()==winner.priority() && item.postTime>winner.postTime) winner=item;
         }
@@ -252,7 +252,7 @@ final class IMode {
         if (card==null || card.leaving) return;
         // Rebind current metadata without restarting the transition or losing a dragged control.
         {
-            CardBody body=bodies.create(node.item,m.cardWidth(),false);
+            CardBody body=bodies.create(node.item,m.cardWidth(),false,card.body);
             if(view.seekBody==card.body && body instanceof dev.android.dynamicisland.island.view.card.MediaBody)
                 view.seekBody=(dev.android.dynamicisland.island.view.card.MediaBody)body;
             if(view.sliderBody==card.body && body instanceof dev.android.dynamicisland.island.view.card.SliderBody)
@@ -376,9 +376,12 @@ final class IMode {
             scene.cards.add(incoming);
         } else {
             incoming.item=node.item;
-            incoming.body=bodies.create(node.item,m.cardWidth(),false);
+            incoming.body=bodies.create(node.item,m.cardWidth(),false,incoming.body);
             incoming.leaving=false;
             incoming.handoff=ContentHandoff.iMode(incoming.handoff,true,IslandView.now());
+        }
+        if (incoming.batteryHandoff == null || incoming.handoff.fromExpanded <= .001f) {
+            captureBatteryHandoff(incoming, node, source, iconOnly);
         }
         incoming.iModeOpacity.animateTo(1,.16f,1);
         incoming.startAt=IslandView.now(); incoming.contentStart=incoming.startAt;
@@ -563,6 +566,10 @@ final class IMode {
         Node n=nodes.get(c.item.key);
         if(n==null) return;
         RectF end=n.target;
+        if (n.slot >= 0 && c.handoff != null && !c.handoff.expanding && c.handoff.fromExpanded >= .999f
+                && (c.batteryHandoff == null || c.batteryHandoff.handoff != c.handoff)) {
+            captureBatteryHandoff(c, n, end, n.slot == 0 ? 0 : 1);
+        }
         c.targetW=end.width(); c.targetH=end.height(); c.targetCy=end.centerY();
         c.cx.animateTo(end.centerX(),.36f,.90f); c.cy.animateTo(end.centerY(),.36f,.90f);
         c.w.animateTo(end.width(),.36f,.90f); c.h.animateTo(end.height(),.34f,.86f);
@@ -700,7 +707,10 @@ final class IMode {
             if(compactPage.released && compactPage.progress.isAtRest() && compactPage.pull.isAtRest()
                     && compactPage.load.isAtRest()) finishCompactInteraction();
         }
-        for(Node n:nodes.values()) active|=n.step(dt);
+        for (Node n : nodes.values()) {
+            active |= n.step(dt);
+            active |= n.compact.animating(time) || n.bubble.animating(time);
+        }
         for(int i=scene.cards.size()-1;i>=0;i--) {
             Card c=scene.cards.get(i);
             boolean moving=c.cx.step(dt)|c.cy.step(dt)|c.w.step(dt)|c.h.step(dt)|c.dx.step(dt)|c.iModeOpacity.step(dt)|c.iModeRole.step(dt);
@@ -775,6 +785,13 @@ final class IMode {
     }
     int count() { return activities.size(); }
     List<IslandItem> visibleItems() { return visible; }
+    boolean hasBudsWaveform() {
+        if (gestureHidden || scene.mode == Mode.HIDDEN) return false;
+        for (Node node : nodes.values()) {
+            if (node.slot == 0 && !node.removed) return node.item.budsSingleSide() >= 0;
+        }
+        return false;
+    }
     String hit(float x,float y,float pad) {
         if(compactPage!=null) {
             List<Node> row=compactPage.progress.value()<.5f ? compactPage.from : compactPage.to;
@@ -993,18 +1010,48 @@ final class IMode {
             outlineOcclusion.op(outlineSurface,Path.Op.UNION);
         }
     }
+    private void captureBatteryHandoff(Card card, Node node, RectF bounds, float iconOnly) {
+        if (!(card.body instanceof dev.android.dynamicisland.island.view.card.HeadphoneBody)) return;
+        long now = IslandView.now();
+        if (iconOnly >= .5f) {
+            float half = Math.min(bounds.width(), bounds.height()) / 2;
+            RectF bubble = new RectF(bounds.centerX() - half, bounds.centerY() - half,
+                    bounds.centerX() + half, bounds.centerY() + half);
+            card.batteryHandoff = BatteryHandoff.capture(card, node.bubble, bubble, 1, now);
+        } else {
+            float scale = compactScale(node, bounds, iconOnly, now);
+            float halfWidth = bounds.width() / scale / 2;
+            RectF natural = new RectF(bounds.centerX() - halfWidth, bounds.centerY() - m.pillH / 2,
+                    bounds.centerX() + halfWidth, bounds.centerY() + m.pillH / 2);
+            card.batteryHandoff = BatteryHandoff.capture(card, node.compact, natural, scale, now);
+        }
+    }
+
+    private float compactScale(Node node, RectF bounds, float iconOnly, long now) {
+        float widthScale = iconOnly < .001f && node.compact.budsAnimating(now)
+                ? 1 : bounds.width() / node.compact.desiredWidth();
+        return Math.max(.001f, Math.min(1, Math.min(bounds.height() / m.pillH, widthScale)));
+    }
+
     private void drawCompact(Canvas canvas,Node n,RectF r,float iconOnly,float alpha) {
+        long now = IslandView.now();
+        boolean ringsInFlight = scene.batteryInFlight(n.item, now);
         if(iconOnly<.999f) {
             // A wider capsule adds space between its leading/trailing contents. It must not widen
             // the artwork, glyphs, digits or waveform. Only shrink uniformly while returning to a bubble.
-            float scale=Math.max(.001f,Math.min(1,Math.min(r.height()/m.pillH,r.width()/n.compact.desiredWidth())));
+            float scale = compactScale(n, r, iconOnly, now);
             float width=r.width()/scale;
             RectF natural=compactNatural;
             natural.set(r.centerX()-width/2,r.centerY()-m.pillH/2,r.centerX()+width/2,r.centerY()+m.pillH/2);
             int save=canvas.save();canvas.scale(scale,scale,r.centerX(),r.centerY());
-            n.compact.draw(canvas,natural,alpha*(1-iconOnly),1000);canvas.restoreToCount(save);
+            if (ringsInFlight) {
+                n.compact.drawWithoutBatteryRings(canvas, natural, alpha * (1 - iconOnly), now);
+            } else {
+                n.compact.draw(canvas, natural, alpha * (1 - iconOnly), 1000);
+            }
+            canvas.restoreToCount(save);
         }
-        if(iconOnly>.001f) {
+        if(iconOnly>.001f && !ringsInFlight) {
             float d=Math.min(r.width(),r.height());
             RectF bubble=new RectF(r.centerX()-d/2,r.centerY()-d/2,r.centerX()+d/2,r.centerY()+d/2);
             n.bubble.draw(canvas,bubble,alpha*iconOnly,1000);

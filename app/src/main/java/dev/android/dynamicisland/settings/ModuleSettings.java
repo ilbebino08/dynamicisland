@@ -92,6 +92,7 @@ public final class ModuleSettings {
     /** A tried-out position counts for this long without another message (the page sends a heartbeat). */
     private static final long PREVIEW_MS = 6000;
     /** The camera hole the island grows from: found from the display cutout, set by hand, or none at all. */
+    public static final String KEY_KEEP_HOLE_WHEN_MOVED = "keep_hole_when_moved";
     public static final String KEY_HOLE_MODE = "hole_mode";
     public static final String KEY_HOLE_D_DP = "hole_d_dp";
     public static final String KEY_HOLE_X_DP = "hole_x_dp";
@@ -260,6 +261,7 @@ public final class ModuleSettings {
     private static volatile int pillYDp;
     /** Told (on the reload thread) when the island's position settings changed. */
     private static volatile Runnable onPlacementChanged;
+    private static volatile boolean keepHoleWhenMoved;
     private static volatile int holeMode = HOLE_AUTO;
     private static volatile int holeDDp = HOLE_D_DEFAULT_DP;
     private static volatile int holeXDp;
@@ -311,6 +313,7 @@ public final class ModuleSettings {
      * the saved settings do not override the position (they are written when the finger lets go).
      */
     public static void applyPlacementPreview(android.content.Intent i) {
+        keepHoleWhenMoved = i.getBooleanExtra(KEY_KEEP_HOLE_WHEN_MOVED, keepHoleWhenMoved);
         holeTextPaddingDp = clampHoleTextPadding(i.getIntExtra(KEY_HOLE_TEXT_PADDING_DP, holeTextPaddingDp));
         holeMode = Math.max(HOLE_AUTO, Math.min(HOLE_NONE, i.getIntExtra(KEY_HOLE_MODE, holeMode)));
         holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, i.getIntExtra(KEY_HOLE_D_DP, holeDDp)));
@@ -396,6 +399,11 @@ public final class ModuleSettings {
     public static boolean keepPillWidth() {
         ensureStarted();
         return keepPillWidth;
+    }
+
+    public static boolean keepHoleWhenMoved() {
+        ensureStarted();
+        return keepHoleWhenMoved;
     }
 
     public static int holeMode() {
@@ -672,6 +680,7 @@ public final class ModuleSettings {
             hideProgressOriginals = source.getBoolean(KEY_HIDE_PROGRESS_ORIGINALS, true);
             smartRules = source.getBoolean(KEY_SMART_RULES, true);
             int sizeBefore = pillHPct * 1_000_000 + pillMinWDp * 1000 + pillMaxWDp + (keepPillWidth ? 1 : 0) * 100_000_000;
+            boolean keepHoleBefore = keepHoleWhenMoved;
             int holeBefore = holeMode * 1_000_000 + holeDDp * 10_000 + holeXDp * 100 + holeYDp;
             int anchorBefore = pillAnchor;
             int xBefore = pillXDp;
@@ -689,6 +698,7 @@ public final class ModuleSettings {
                 pillMinWDp = Math.max(0, Math.min(PILL_MIN_W_MAX_DP, source.getInt(KEY_PILL_MIN_W_DP, 0)));
                 pillMaxWDp = clampMaxWidth(source.getInt(KEY_PILL_MAX_W_DP, 0));
                 keepPillWidth = source.getBoolean(KEY_PILL_KEEP_WIDTH, false);
+                keepHoleWhenMoved = source.getBoolean(KEY_KEEP_HOLE_WHEN_MOVED, false);
                 holeMode = Math.max(HOLE_AUTO, Math.min(HOLE_NONE, source.getInt(KEY_HOLE_MODE, HOLE_AUTO)));
                 holeDDp = Math.max(HOLE_D_MIN_DP, Math.min(HOLE_D_MAX_DP, source.getInt(KEY_HOLE_D_DP, HOLE_D_DEFAULT_DP)));
                 holeXDp = Math.max(-HOLE_X_MAX_DP, Math.min(HOLE_X_MAX_DP, source.getInt(KEY_HOLE_X_DP, 0)));
@@ -698,7 +708,7 @@ public final class ModuleSettings {
             Runnable placementListener = onPlacementChanged;
             if (placementListener != null && (anchorBefore != pillAnchor || xBefore != pillXDp || yBefore != pillYDp
                     || fullscreenBefore != showInFullscreen
-                    || textPaddingBefore != holeTextPaddingDp
+                    || textPaddingBefore != holeTextPaddingDp || keepHoleBefore != keepHoleWhenMoved
                     || previewBefore != placementPreviewActive()
                     || sizeBefore != pillHPct * 1_000_000 + pillMinWDp * 1000 + pillMaxWDp + (keepPillWidth ? 1 : 0) * 100_000_000
                     || holeBefore != holeMode * 1_000_000 + holeDDp * 10_000 + holeXDp * 100 + holeYDp)) {
@@ -777,6 +787,7 @@ public final class ModuleSettings {
         showInFullscreen = settings.getBoolean(KEY_SHOW_IN_FULLSCREEN, false);
         eventCharging = settings.getBoolean(KEY_EVENT_CHARGING, true);
         readOptionalDeviceSettings(settings);
+        keepHoleWhenMoved = settings.getBoolean(KEY_KEEP_HOLE_WHEN_MOVED, false);
         holeTextPaddingDp = clampHoleTextPadding(settings.getInt(KEY_HOLE_TEXT_PADDING_DP, 0));
         cardHeader = settings.getBoolean(KEY_CARD_HEADER, true);
         colorIcons = settings.getBoolean(KEY_COLOR_ICONS, false);

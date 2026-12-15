@@ -32,7 +32,10 @@ final class PixelBudsMaestro {
         }
 
         int[] batteries() {
-            Fields levels = parse(parse(payload).bytes(6));
+            byte[] report = parse(payload).bytes(6);
+            if (report.length == 0) return null;
+            Fields levels = parse(report);
+            if (levels.values().isEmpty()) return null;
             return new int[] { level(levels.bytes(2)), level(levels.bytes(3)), level(levels.bytes(1)) };
         }
 
