@@ -39,6 +39,8 @@ public final class ModuleSettings {
     public static final String KEY_EVENT_HEADSET = "event_headset";
     public static final String KEY_HEADSET_STAY = "headset_card_stay";
     public static final String KEY_HOTSPOT_CARD = "hotspot_card";
+    public static final String KEY_ASSISTANT_CARD = "assistant_card";
+    public static final String KEY_ASSISTANT_FIRST = "assistant_first";
     public static final String KEY_UNLOCK_NOTICE = "unlock_notice";
     /** The unlock pill shows the method glyph and an opening padlock, without words. */
     public static final String KEY_UNLOCK_ICON_ONLY = "unlock_icon_only";
@@ -63,6 +65,8 @@ public final class ModuleSettings {
     public static final String KEY_SHOW_IN_LANDSCAPE = "show_in_landscape";
     /** In landscape the island stays at the camera on the side of the screen, turned with the phone. */
     public static final String KEY_LANDSCAPE_AT_CAMERA = "landscape_at_camera";
+    /** In landscape the island shows only while the status bar is visible, so not in full-screen apps. */
+    public static final String KEY_LANDSCAPE_WITH_STATUS_BAR = "landscape_with_status_bar";
     /** Plays the animations of version 0.1.3 and before instead of the smoothed ones. */
     public static final String KEY_LEGACY_ANIMATION = "legacy_animation";
     /** How fast the island moves, in percent of the designed speed (50 to 200). */
@@ -231,6 +235,8 @@ public final class ModuleSettings {
     private static volatile boolean eventHeadset;
     private static volatile boolean headsetStay;
     private static volatile boolean hotspotCard;
+    private static volatile boolean assistantCard;
+    private static volatile boolean assistantFirst = true;
     private static volatile boolean unlockNotice;
     private static volatile boolean unlockIconOnly;
     private static volatile boolean peekProgress;
@@ -246,6 +252,7 @@ public final class ModuleSettings {
     private static volatile boolean showInFullscreen;
     private static volatile boolean showInLandscape;
     private static volatile boolean landscapeAtCamera;
+    private static volatile boolean landscapeWithStatusBar;
     private static volatile boolean legacyAnimation;
     private static volatile boolean iMode;
     private static volatile boolean alwaysVisible;
@@ -774,9 +781,11 @@ public final class ModuleSettings {
             boolean fullscreenBefore = showInFullscreen;
             boolean landscapeBefore = showInLandscape;
             boolean atCameraBefore = landscapeAtCamera;
+            boolean withStatusBarBefore = landscapeWithStatusBar;
             showInFullscreen = source.getBoolean(KEY_SHOW_IN_FULLSCREEN, false);
             showInLandscape = source.getBoolean(KEY_SHOW_IN_LANDSCAPE, false);
             landscapeAtCamera = source.getBoolean(KEY_LANDSCAPE_AT_CAMERA, false);
+            landscapeWithStatusBar = source.getBoolean(KEY_LANDSCAPE_WITH_STATUS_BAR, false);
             boolean previewBefore = placementPreviewActive();
             previewWallUntil = source.getLong(KEY_PILL_PREVIEW_UNTIL, 0L);
             if (!placementPreviewActive()) {
@@ -802,6 +811,7 @@ public final class ModuleSettings {
             Runnable placementListener = onPlacementChanged;
             if (placementListener != null && (anchorBefore != pillAnchor || xBefore != pillXDp || yBefore != pillYDp
                     || fullscreenBefore != showInFullscreen || landscapeBefore != showInLandscape || atCameraBefore != landscapeAtCamera
+                    || withStatusBarBefore != landscapeWithStatusBar
                     || textPaddingBefore != holeTextPaddingDp || keepHoleBefore != keepHoleWhenMoved
                     || unfoldedBefore != java.util.Arrays.hashCode(unfolded) * 31 + (separateUnfolded ? 1 : 0)
                     || previewBefore != placementPreviewActive()
@@ -894,6 +904,7 @@ public final class ModuleSettings {
         showInFullscreen = settings.getBoolean(KEY_SHOW_IN_FULLSCREEN, false);
         showInLandscape = settings.getBoolean(KEY_SHOW_IN_LANDSCAPE, false);
         landscapeAtCamera = settings.getBoolean(KEY_LANDSCAPE_AT_CAMERA, false);
+        landscapeWithStatusBar = settings.getBoolean(KEY_LANDSCAPE_WITH_STATUS_BAR, false);
         eventCharging = settings.getBoolean(KEY_EVENT_CHARGING, true);
         readOptionalDeviceSettings(settings);
         keepHoleWhenMoved = settings.getBoolean(KEY_KEEP_HOLE_WHEN_MOVED, false);
@@ -959,6 +970,9 @@ public final class ModuleSettings {
         ensureStarted();
         return showInLandscape && landscapeAtCamera;
     }
+
+    /** With {@link #showInLandscape}: the island hides in landscape whenever an app hides the status bar. */
+    public static boolean landscapeWithStatusBar() { ensureStarted(); return landscapeWithStatusBar; }
     public static boolean chargingInfo() { ensureStarted(); return eventCharging && chargingInfo; }
     public static boolean stockChargingAnimation() { ensureStarted(); return stockChargingAnimation; }
     public static boolean wideChargingPopup() { ensureStarted(); return wideChargingPopup; }
@@ -968,6 +982,9 @@ public final class ModuleSettings {
     public static boolean eventHeadset() { ensureStarted(); return eventHeadset; }
     /** The headset card stays while a wired/USB headset is plugged in (needs the headset events). */
     public static boolean hotspotCard() { ensureStarted(); return hotspotCard; }
+    /** Card while the Claude or ChatGPT app is answering (needs those apps in the module scope). */
+    public static boolean assistantCard() { ensureStarted(); return assistantCard; }
+    public static boolean assistantFirst() { ensureStarted(); return assistantFirst; }
     public static boolean unlockNotice() { ensureStarted(); return unlockNotice; }
     public static boolean unlockIconOnly() { ensureStarted(); return unlockIconOnly; }
     /** A notification card shows the notification's own progress bar. */
@@ -999,6 +1016,8 @@ public final class ModuleSettings {
         eventHeadset = source.getBoolean(KEY_EVENT_HEADSET, false);
         headsetStay = source.getBoolean(KEY_HEADSET_STAY, false);
         hotspotCard = source.getBoolean(KEY_HOTSPOT_CARD, false);
+        assistantCard = source.getBoolean(KEY_ASSISTANT_CARD, true);
+        assistantFirst = source.getBoolean(KEY_ASSISTANT_FIRST, true);
         unlockNotice = source.getBoolean(KEY_UNLOCK_NOTICE, false);
         unlockIconOnly = source.getBoolean(KEY_UNLOCK_ICON_ONLY, false);
         peekProgress = source.getBoolean(KEY_PEEK_PROGRESS, false);
@@ -1047,7 +1066,7 @@ public final class ModuleSettings {
     private static String switchSignature() {
         return "" + ambientGlow + glowAlbum + glowFollowTheme + glowStrength + "/motion=" + glowMotion + "/musicOnly=" + glowMusicOnly + "/" + glowColour + lowPerformance + "/light=" + stillMusic + staticWaveform + limitFrameRate + stillIcons + foregroundNotifications + autoOpenCards + autoOpenS + "/score=" + openOnScore + "/stockRows=" + stockNotifications + experimentalRecovery + compactEventIcons + hideBatteryIcon + accentCustom + accentColor + "/system=" + accentSystem + systemAccent + eventCharging + eventRinger + eventBluetooth + eventToggles + torchPill + "/torchStyle=" + torchStyle + headsUpIsland + allNotifications + silentNotificationCards + systemPopupStyle + progressNotifications + hideProgressOriginals
                 + smartRules + privacyIndicator + privacyLocation + privacyInApp + otpCard + otpAutoCopy + thirdPartyCalls + "/incomingCalls=" + incomingCallCards + "/screenRecording=" + screenRecordingCard + visualizer + colorIcons + shadeMedia + cardHeader
-                + "/devices=" + chargingInfo + "/" + chargingStats + "/" + eventHeadset + "/" + headsetStay + "/hotspot=" + hotspotCard + "/unlock=" + unlockNotice + "/" + unlockIconOnly + "/peekProgress=" + peekProgress + "/peekPullButtons=" + peekPullButtons + "/progressForeground=" + progressForeground + "/progressAny=" + progressAny + "/stockCharging=" + stockChargingAnimation + "/" + chargingPercentInRing + "/recordingInput=" + concurrentRecordingInput
+                + "/devices=" + chargingInfo + "/" + chargingStats + "/" + eventHeadset + "/" + headsetStay + "/hotspot=" + hotspotCard + "/assistant=" + assistantCard + "/" + assistantFirst + "/unlock=" + unlockNotice + "/" + unlockIconOnly + "/peekProgress=" + peekProgress + "/peekPullButtons=" + peekPullButtons + "/progressForeground=" + progressForeground + "/progressAny=" + progressAny + "/stockCharging=" + stockChargingAnimation + "/" + chargingPercentInRing + "/recordingInput=" + concurrentRecordingInput
                 + "/alwaysVisible=" + alwaysVisible + "/notch=" + notchStyle + "/popup=" + popupSeconds + "/chargingText=" + chargingText + "/swipeUpHides=" + swipeUpHides + "/swipeDownOpens=" + swipeDownOpens + "/iMotion=" + iMode + "/material=" + materialStyle + "/roundness=" + customCardRoundness + "/" + cardCornerRadiusDp + "/outline=" + pillOutlineMode + "/blur=" + transitionBlurMode + "/" + appFilter.onlyListed() + appFilter.size();
     }
 

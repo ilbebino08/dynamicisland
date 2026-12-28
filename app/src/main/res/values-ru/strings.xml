@@ -575,6 +575,8 @@
     <string name="landscape_hidden">Скрывать</string>
     <string name="landscape_top">Показывать сверху</string>
     <string name="landscape_camera">Показывать у камеры сбоку</string>
+    <string name="landscape_status_bar">Показывать сверху вместе со строкой состояния</string>
+    <string name="landscape_status_bar_desc">В альбомном режиме остров виден сверху, только пока видна строка состояния. В полноэкранных приложениях, например в играх и видео, он скрывается и появляется снова вместе со строкой состояния.</string>
     <string name="setting_charging_info">Подробная карточка зарядки</string>
     <string name="setting_charging_info_desc">Ток батареи, расчётная мощность и температура при зарядке.</string>
     <string name="setting_charging_stats">Статистика зарядки</string>
@@ -799,4 +801,15 @@
     <string name="search_terms_screen_recording">запись экрана запись рекордер захват таймер остановить чип выключить отключить</string>
     <string name="setting_peek_pull_buttons">Кнопки по свайпу вниз</string>
     <string name="setting_peek_pull_buttons_desc">Карточки уведомлений открываются без кнопок. Потяните карточку вниз, чтобы их показать.</string>
+    <string name="island_assistant_working">Работает…</string>
+    <string name="island_assistant_thinking">Думает…</string>
+    <string name="island_assistant_done">Готово</string>
+    <string name="island_assistant_answer">Ответить в Claude</string>
+    <string name="setting_assistant_card">Claude и ChatGPT</string>
+    <string name="setting_assistant_card_desc">Показывать карточку, пока приложение Claude или ChatGPT отвечает. Добавьте оба приложения в область действия модуля в LSPosed.</string>
+    <string name="pos_keep_cutout">Оставлять место для камеры</string>
+    <string name="pos_keep_cutout_sum">Значки и текст не заходят на камеру, когда остров сдвинут.</string>
+    <string name="island_assistant_searching">Поиск в интернете</string>
+    <string name="setting_assistant_first">Сначала карточка ассистента</string>
+    <string name="setting_assistant_first_desc">Карточка Claude и ChatGPT идёт перед остальными, включая зарядку. Если выключено — после них.</string>
 </resources>

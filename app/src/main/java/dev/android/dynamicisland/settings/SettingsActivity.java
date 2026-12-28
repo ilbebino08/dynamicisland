@@ -478,11 +478,15 @@ public final class SettingsActivity extends Activity {
                 ModuleSettings.KEY_SWIPE_DOWN_OPENS, true);
         toggle(visibility, R.string.show_in_fullscreen, R.string.show_in_fullscreen_desc,
                 ModuleSettings.KEY_SHOW_IN_FULLSCREEN, false);
-        int landscape = !flag(ModuleSettings.KEY_SHOW_IN_LANDSCAPE, false) ? 0 : flag(ModuleSettings.KEY_LANDSCAPE_AT_CAMERA, false) ? 2 : 1;
-        choice(visibility, R.string.show_in_landscape, new int[]{R.string.landscape_hidden, R.string.landscape_top, R.string.landscape_camera},
+        int landscape = !flag(ModuleSettings.KEY_SHOW_IN_LANDSCAPE, false) ? 0 : flag(ModuleSettings.KEY_LANDSCAPE_AT_CAMERA, false) ? 2
+                : flag(ModuleSettings.KEY_LANDSCAPE_WITH_STATUS_BAR, false) ? 3 : 1;
+        choice(visibility, R.string.show_in_landscape, new int[]{R.string.landscape_hidden, R.string.landscape_top, R.string.landscape_camera,
+                        R.string.landscape_status_bar},
                 landscape, selected -> prefs.edit().putBoolean(ModuleSettings.KEY_SHOW_IN_LANDSCAPE, selected > 0)
-                        .putBoolean(ModuleSettings.KEY_LANDSCAPE_AT_CAMERA, selected == 2).apply());
-        ui.note(page, getString(landscape == 2 ? R.string.setting_landscape_at_camera_desc : R.string.show_in_landscape_desc));
+                        .putBoolean(ModuleSettings.KEY_LANDSCAPE_AT_CAMERA, selected == 2)
+                        .putBoolean(ModuleSettings.KEY_LANDSCAPE_WITH_STATUS_BAR, selected == 3).apply());
+        ui.note(page, getString(landscape == 2 ? R.string.setting_landscape_at_camera_desc
+                : landscape == 3 ? R.string.landscape_status_bar_desc : R.string.show_in_landscape_desc));
         boolean still = flag(ModuleSettings.KEY_LOW_PERFORMANCE, false) || flag(ModuleSettings.KEY_STATIC_WAVEFORM, false);
         LinearLayout motion = ui.card(page);
         toggle(motion, R.string.setting_haptics, R.string.setting_haptics_desc, ModuleSettings.KEY_HAPTICS, true);
@@ -606,6 +610,9 @@ public final class SettingsActivity extends Activity {
         device = ui.card(page);
         toggle(device, R.string.setting_event_toggles, R.string.setting_event_toggles_desc, ModuleSettings.KEY_EVENT_TOGGLES, true);
         toggle(device, R.string.setting_hotspot_card, R.string.setting_hotspot_card_desc, ModuleSettings.KEY_HOTSPOT_CARD, false);
+        Switch assistant = toggle(device, R.string.setting_assistant_card, R.string.setting_assistant_card_desc, ModuleSettings.KEY_ASSISTANT_CARD, true);
+        Switch assistantFirst = toggle(device, R.string.setting_assistant_first, R.string.setting_assistant_first_desc, ModuleSettings.KEY_ASSISTANT_FIRST, true);
+        dependent(assistant, OneUi.rowOf(assistantFirst));
         choice(device, R.string.setting_unlock_notice, new int[]{R.string.unlock_notice_off, R.string.unlock_notice_words, R.string.unlock_notice_icons},
                 !flag(ModuleSettings.KEY_UNLOCK_NOTICE, false) ? 0 : flag(ModuleSettings.KEY_UNLOCK_ICON_ONLY, false) ? 2 : 1,
                 selected -> prefs.edit().putBoolean(ModuleSettings.KEY_UNLOCK_NOTICE, selected > 0)

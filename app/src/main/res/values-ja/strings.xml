@@ -575,6 +575,8 @@
     <string name="landscape_hidden">非表示</string>
     <string name="landscape_top">上部に表示</string>
     <string name="landscape_camera">横のカメラの位置に表示</string>
+    <string name="landscape_status_bar">ステータスバーの表示中だけ上部に表示</string>
+    <string name="landscape_status_bar_desc">横向きでは、ステータスバーが見えている間だけ上部にアイランドを表示します。ゲームや動画などの全画面アプリでは隠れ、ステータスバーが戻ると再び現れます。</string>
     <string name="setting_charging_info">充電詳細カード</string>
     <string name="setting_charging_info_desc">充電中のバッテリー電流・推定電力・温度を表示します。</string>
     <string name="setting_charging_stats">充電統計</string>
@@ -799,4 +801,15 @@
     <string name="search_terms_screen_recording">画面録画 録画 レコーダー キャプチャ タイマー 停止 チップ オフ 無効</string>
     <string name="setting_peek_pull_buttons">下に引いてボタンを表示</string>
     <string name="setting_peek_pull_buttons_desc">通知カードをボタンなしで開きます。カードを下に引くとボタンを表示します。</string>
+    <string name="island_assistant_working">作業中…</string>
+    <string name="island_assistant_thinking">考え中…</string>
+    <string name="island_assistant_done">完了</string>
+    <string name="island_assistant_answer">Claudeで回答</string>
+    <string name="setting_assistant_card">ClaudeとChatGPT</string>
+    <string name="setting_assistant_card_desc">ClaudeまたはChatGPTアプリの回答中にカードを表示します。LSPosedで両方のアプリをモジュールのスコープに追加してください。</string>
+    <string name="pos_keep_cutout">カメラ穴のスペースを確保</string>
+    <string name="pos_keep_cutout_sum">アイランドをずらしても、アイコンと文字がカメラに重ならないようにします。</string>
+    <string name="island_assistant_searching">ウェブを検索中</string>
+    <string name="setting_assistant_first">アシスタントカードを優先</string>
+    <string name="setting_assistant_first_desc">ClaudeとChatGPTのカードを、充電を含む他のカードより先に表示します。オフにすると後に表示します。</string>
 </resources>

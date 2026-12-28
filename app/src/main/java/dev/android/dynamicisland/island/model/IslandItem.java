@@ -71,6 +71,8 @@ public final class IslandItem {
     /** Optional expanded headphone card. EventLayout.BUDS also uses its first two batteries in the pill. */
     public HeadphoneCard headphones;
     public boolean budsIntro;
+    /** The Claude and ChatGPT card: before every other card, charging included, or after them. */
+    public boolean assistantFirst = true;
 
     public HeadphoneCard.Battery headphoneBattery(int index) {
         return headphones == null ? HeadphoneCard.UNKNOWN_BATTERY : headphones.battery(index);
@@ -353,6 +355,7 @@ public final class IslandItem {
     /** Short feedback has its own tier: charging, other system feedback, notification peeks, ongoing activities. */
     public int popupPriority() {
         if (incomingCall) return 2;
+        if (key != null && key.startsWith("event:assistant")) return assistantFirst ? 4 : -1;
         if (!transientPopup) return budsIntro ? 1 : 0;
         if ("event:charging".equals(key)) return 3;
         return kind == Kind.EVENT ? 2 : 1;

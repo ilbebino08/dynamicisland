@@ -10,6 +10,7 @@ import dev.android.dynamicisland.island.source.IncomingCallSource;
 import dev.android.dynamicisland.island.source.WhatsAppCallClock;
 import dev.android.dynamicisland.island.source.CastSource;
 import dev.android.dynamicisland.island.source.EventSource;
+import dev.android.dynamicisland.island.source.AssistantSource;
 import dev.android.dynamicisland.island.source.ChargingSource;
 import dev.android.dynamicisland.island.source.HeadsetSource;
 import dev.android.dynamicisland.island.source.HotspotSource;
@@ -59,6 +60,7 @@ final class IslandSources {
     final ChargingSource charging;
     final HeadsetSource headset;
     final HotspotSource hotspot;
+    final AssistantSource assistant;
     final UnlockSource unlock;
     final TorchSource torch;
     final PrivacySource privacy;
@@ -84,6 +86,7 @@ final class IslandSources {
         charging = new ChargingSource(ctx, main, onChange);
         headset = new HeadsetSource(ctx, main, onChange);
         hotspot = new HotspotSource(ctx, main, onChange);
+        assistant = new AssistantSource(ctx, main, onChange);
         unlock = new UnlockSource(ctx, main, onChange);
         torch = new TorchSource(ctx, main, onChange);
         privacy = new PrivacySource(ctx, main, onChange);
@@ -121,11 +124,16 @@ final class IslandSources {
         guarded("headset settings", headset::syncSettings);
         guarded("Bluetooth settings", events::syncSettings);
         guarded("hotspot settings", hotspot::syncSettings);
+        guarded("assistant settings", assistant::syncSettings);
     }
 
     /** Cheap vendor-cache query for ordinary banner scans; gather resolves the actual task once per pass. */
     String foregroundPackage() {
         return oa.foregroundPackage();
+    }
+
+    void foregroundChanged() {
+        foregroundApp.invalidate();
     }
 
     Gathered gather() {
@@ -149,6 +157,7 @@ final class IslandSources {
         guarded("charging info", () -> charging.collect(items));
         guarded("headset", () -> headset.collect(items));
         guarded("hotspot", () -> hotspot.collect(items));
+        guarded("assistant", () -> assistant.collect(items));
         guarded("unlock notice", () -> unlock.collect(items));
         // the wide charging popup comes first even with the details card on, and the card follows it; with Samsung's
         // own effect shown the card replaces the popup, as before

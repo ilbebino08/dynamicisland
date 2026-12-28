@@ -2,6 +2,7 @@ package dev.android.dynamicisland.xposed;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import dev.android.dynamicisland.island.source.AssistantBridge;
 import dev.android.dynamicisland.island.source.PixelBudsBatteryBridge;
 import dev.android.dynamicisland.xposed.hooks.SystemUiHooks;
 
@@ -31,6 +32,12 @@ public final class Entry implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
+        if ((AssistantBridge.CLAUDE.equals(lpparam.packageName) || AssistantBridge.CHATGPT.equals(lpparam.packageName))
+                && lpparam.packageName.equals(lpparam.processName)) {
+            try { AssistantBridge.install(lpparam.packageName, lpparam.classLoader); }
+            catch (Throwable failure) { XLog.e("assistant bridge unavailable", failure); }
+            return;
+        }
         if (PixelBudsBatteryBridge.COMPANION.equals(lpparam.packageName)
                 && PixelBudsBatteryBridge.COMPANION.equals(lpparam.processName)) {
             if (!installed) {

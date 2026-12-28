@@ -563,6 +563,8 @@
     <string name="landscape_hidden">Gizle</string>
     <string name="landscape_top">Üstte göster</string>
     <string name="landscape_camera">Yandaki kamerada göster</string>
+    <string name="landscape_status_bar">Durum çubuğuyla birlikte üstte göster</string>
+    <string name="landscape_status_bar_desc">Yatay modda ada yalnızca durum çubuğu görünürken üstte gösterilir. Oyun ve video gibi tam ekran uygulamalarda gizlenir, durum çubuğu geri gelince yeniden görünür.</string>
     <string name="setting_charging_info">Ayrıntılı şarj kartı</string>
     <string name="setting_charging_info_desc">Şarja bağlıyken pil akımını, tahmini gücü ve sıcaklığı gösterir.</string>
     <string name="setting_charging_stats">Şarj istatistikleri</string>
@@ -762,4 +764,7 @@
     <string name="recommend16_colour">İlerleme çubukları ve düğmeler duvar kâğıdınızın Material rengini izler ve duvar kâğıdıyla birlikte değişir.</string>
     <string name="island_reply_failed">Yanıt gönderilemedi. Yazdığınız metin korundu.</string>
     <string name="rules_limit_reached">En fazla 40 özel kural ekleyebilirsiniz. Önce mevcut bir kuralı düzenleyin veya silin.</string>
+    <string name="island_assistant_searching">Web\'de aranıyor</string>
+    <string name="setting_assistant_first">Önce asistan kartı</string>
+    <string name="setting_assistant_first_desc">Claude ve ChatGPT kartı, şarj dahil diğer kartlardan önce gelir. Kapalıyken onlardan sonra gelir.</string>
 </resources>
