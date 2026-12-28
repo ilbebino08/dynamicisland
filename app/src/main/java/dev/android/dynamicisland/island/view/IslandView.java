@@ -1388,6 +1388,8 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
     }
 
     static final float BUDS_RING_DP = 22f;
+    /** Share of the compact ring that its icon takes. */
+    public static final float BUDS_ICON_RATIO = 14f / BUDS_RING_DP;
     public static final int HEADPHONE_STALE_COLOR = 0xFF8E8E93;
 
     public void drawHeadphoneBatteryGauge(Canvas c, float cx, float cy, float size, float level,
@@ -1398,7 +1400,7 @@ public final class IslandView extends View implements Choreographer.FrameCallbac
 
     void drawBudsIcon(Canvas c, Drawable icon, float cx, float cy, float diameter, float freshness, float alpha) {
         if (icon == null || alpha <= .001f) return;
-        float size = diameter * (12f / BUDS_RING_DP);
+        float size = diameter * BUDS_ICON_RATIO;
         int color = Colors.blend(HEADPHONE_STALE_COLOR, Colors.WHITE, freshness);
         drawDrawable(c, icon, false, color, cx - size / 2, cy - size / 2, size, alpha, 0);
     }

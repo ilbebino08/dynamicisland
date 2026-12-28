@@ -44,6 +44,10 @@ final class PixelBudsSource {
     private static final long RETRY_MS = 3_000;
     private static final long STABLE_SESSION_MS = 20_000;
     private static final int MAX_RETRIES = 2;
+    /** How long the card says that the noise control could not be changed. */
+    private static final long FAILURE_MS = 6_000;
+    /** Adaptive mode of the Maestro protocol (0 is unknown). The rail has no button for it. */
+    private static final int MODE_ADAPTIVE = 4;
     // BluetoothDevice.METADATA_UNTETHERED_LEFT_BATTERY through UNTETHERED_CASE_BATTERY (System APIs).
     private static final int[] BATTERY_METADATA_KEYS = {10, 11, 12};
 
@@ -52,6 +56,8 @@ final class PixelBudsSource {
     private final Runnable onChange;
     private final Map<String, Buds> devices = new LinkedHashMap<>();
     private final Map<String, int[]> lastBatteries = new LinkedHashMap<>();
+    /** The levels last read from the system metadata, to tell a newly written one from an old one. */
+    private final Map<String, int[]> lastMetadata = new LinkedHashMap<>();
     private final ExecutorService writer = Executors.newSingleThreadExecutor(task -> new Thread(task, "Pixel Buds writes"));
 
     PixelBudsSource(Context context, Handler main, Runnable onChange) {
@@ -86,7 +92,8 @@ final class PixelBudsSource {
         if (buds == null || !ModuleSettings.eventBluetooth()) return;
         if (levels != null && (levels.length != 3 || Arrays.stream(levels).anyMatch(level -> level < -1 || level > 100))) return;
         if (mode != PixelBudsBatteryBridge.UNCHANGED && (mode < 0 || mode > 4)) return;
-        if (!buds.companionActive) {
+        boolean changed = !buds.companionActive;
+        if (changed) {
             buds.companionActive = true;
             buds.stop();
             buds.mode = -1;
@@ -95,16 +102,17 @@ final class PixelBudsSource {
             XLog.d("Pixel Buds 2a: using companion battery reports");
         }
         if (levels != null) {
-            buds.updateBatteries(levels);
+            changed |= buds.updateBatteries(levels);
             XLog.d("Pixel Buds 2a: companion batteries received");
         }
-        if (mode != PixelBudsBatteryBridge.UNCHANGED) buds.mode = mode;
+        if (mode != PixelBudsBatteryBridge.UNCHANGED) changed |= buds.updateMode(mode);
         if (buds.pendingMode != 0 && (mode == buds.pendingMode || rejected)) {
             main.removeCallbacks(buds.companionWriteTimeout);
             buds.pendingMode = 0;
-            buds.writeRejected = rejected;
+            buds.setRejected(rejected);
+            changed = true;
         }
-        onChange.run();
+        if (changed) onChange.run();
     }
 
     static boolean matches(BluetoothDevice device) {
@@ -180,7 +188,7 @@ final class PixelBudsSource {
         final BluetoothDevice device;
         final PixelBudsIcons icons = new PixelBudsIcons(context);
         final long connectedSince = SystemClock.uptimeMillis();
-        final int[] battery;
+        final int[] battery, metadata;
         final String name;
         int freshMask;
         boolean caseAvailable;
@@ -192,7 +200,11 @@ final class PixelBudsSource {
         final Runnable retry = this::open;
         final Runnable companionWriteTimeout = () -> {
             pendingMode = 0;
-            writeRejected = true;
+            setRejected(true);
+            onChange.run();
+        };
+        final Runnable clearRejected = () -> {
+            setRejected(false);
             onChange.run();
         };
         Session session;
@@ -206,7 +218,9 @@ final class PixelBudsSource {
         Buds(BluetoothDevice device) {
             this.device = device;
             battery = lastBatteries.computeIfAbsent(device.getAddress(), key -> new int[] {-1, -1, -1});
-            String bluetoothName = device.getName();
+            metadata = lastMetadata.computeIfAbsent(device.getAddress(), key -> new int[] {-1, -1, -1});
+            String alias = device.getAlias();
+            String bluetoothName = alias == null || alias.isBlank() ? device.getName() : alias;
             name = bluetoothName == null || bluetoothName.isBlank() ? MODEL_NAME : bluetoothName;
         }
 
@@ -228,8 +242,23 @@ final class PixelBudsSource {
         void stop() {
             main.removeCallbacks(retry);
             main.removeCallbacks(companionWriteTimeout);
+            setRejected(false);
             if (session != null) session.close();
             session = null;
+        }
+
+        void setRejected(boolean rejected) {
+            writeRejected = rejected;
+            main.removeCallbacks(clearRejected);
+            if (rejected) main.postDelayed(clearRejected, FAILURE_MS);
+        }
+
+        /** A mode that really changed also ends the message about an earlier failure. Returns whether it changed. */
+        boolean updateMode(int reported) {
+            if (reported == mode) return false;
+            mode = reported;
+            setRejected(false);
+            return true;
         }
 
         IslandItem card() {
@@ -249,45 +278,54 @@ final class PixelBudsSource {
                         icons.components[i], ICON_OFFSETS[i]));
             }
             List<HeadphoneCard.Mode> modes = new ArrayList<>(MODE_ORDER.length);
+            // The disc follows the tap and goes back if the earbuds do not confirm the mode.
+            int shown = pendingMode != 0 ? pendingMode : mode;
             int selected = -1;
             boolean canChange = session != null || companionActive;
             for (int i = 0; i < MODE_ORDER.length; i++) {
                 int command = MODE_ORDER[i];
-                if (mode == command) selected = i;
+                if (shown == command) selected = i;
                 modes.add(new HeadphoneCard.Mode(icons.modes[i], canChange ? () -> setMode(command) : null));
             }
             item.headphones = new HeadphoneCard(levels, modes, selected);
             if (writeRejected) item.detail = text("island_buds_noise_failed");
-            else if (selected < 0) item.detail = text("island_buds_noise_unavailable");
+            else if (selected < 0 && shown != MODE_ADAPTIVE) item.detail = text("island_buds_noise_unavailable");
             return item;
         }
 
-        void updateBatteries(int[] levels) {
+        /** Returns whether a level, its freshness or the intro changed. */
+        boolean updateBatteries(int[] levels) {
+            boolean changed = false;
             int live = 0;
             for (int index = 0; index < levels.length; index++) {
                 if (levels[index] < 0) continue;
+                changed |= battery[index] != levels[index];
                 battery[index] = levels[index];
                 live |= 1 << index;
             }
+            changed |= freshMask != live;
             freshMask = live;
             // The case becomes reachable when its entry reappears in the runtime snapshot.
             boolean available = (live & 4) != 0;
             if (available && !caseAvailable) showIntro();
             caseAvailable = available;
+            return changed;
         }
 
+        /** Takes the system's level for a part that is unknown, or no longer reports and has a newly written level. */
         boolean refreshBatteryMetadata() {
             boolean changed = false;
             for (int index = 0; index < battery.length; index++) {
-                if (battery[index] >= 0) continue;
                 Object raw = Refl.call(device, "getMetadata", BATTERY_METADATA_KEYS[index]);
                 if (!(raw instanceof byte[] bytes) || bytes.length == 0 || bytes.length > 3) continue;
                 try {
                     int percentage = Integer.parseInt(new String(bytes, StandardCharsets.US_ASCII));
-                    if (percentage >= 0 && percentage <= 100) {
-                        battery[index] = percentage;
-                        changed = true;
-                    }
+                    if (percentage < 0 || percentage > 100 || percentage == metadata[index]) continue;
+                    boolean rewritten = metadata[index] >= 0;
+                    metadata[index] = percentage;
+                    if ((freshMask & (1 << index)) != 0 || (battery[index] >= 0 && !rewritten)) continue;
+                    changed |= battery[index] != percentage;
+                    battery[index] = percentage;
                 } catch (NumberFormatException ignored) { }
             }
             return changed;
@@ -296,6 +334,7 @@ final class PixelBudsSource {
         void setMode(int next) {
             if (!ModuleSettings.eventBluetooth() || devices.get(device.getAddress()) != this
                     || pendingMode != 0 || next < 1 || next > 3 || next == mode) return;
+            setRejected(false);
             if (companionActive) {
                 pendingMode = next;
                 try {
@@ -305,6 +344,7 @@ final class PixelBudsSource {
                             .putExtra(PixelBudsBatteryBridge.MODE, next);
                     PixelBudsBatteryBridge.send(context, command);
                     main.postDelayed(companionWriteTimeout, WRITE_TIMEOUT_MS);
+                    onChange.run();
                 } catch (RuntimeException error) {
                     XLog.once("Pixel Buds ANC command", error);
                     companionWriteTimeout.run();
@@ -316,6 +356,7 @@ final class PixelBudsSource {
             modePushedDuringWrite = false;
             main.postDelayed(session.writeTimeout, WRITE_TIMEOUT_MS);
             session.send(PixelBudsMaestro.setMode(session.channel, next));
+            onChange.run();
         }
 
         void failed(Session failed) {
@@ -324,7 +365,7 @@ final class PixelBudsSource {
             session = null;
             mode = -1;
             pendingMode = 0;
-            writeRejected = false;
+            setRejected(false);
             freshMask = 0;
             if (failed.readySince != 0 && SystemClock.uptimeMillis() - failed.readySince >= STABLE_SESSION_MS) {
                 failures = 0;
@@ -397,7 +438,7 @@ final class PixelBudsSource {
                 int[] levels = packet.batteries();
                 if (levels == null) return;
                 ready();
-                buds.updateBatteries(levels);
+                if (!buds.updateBatteries(levels)) return;
             } else if ((packet.method() == PixelBudsMaestro.SETTINGS && packet.type() == PixelBudsMaestro.STREAM)
                     || (packet.method() == PixelBudsMaestro.READ_MODE && packet.type() == PixelBudsMaestro.RESPONSE
                     && !modeStreamSeen)) {
@@ -409,11 +450,11 @@ final class PixelBudsSource {
                     buds.modePushedDuringWrite = buds.pendingMode != 0;
                 }
                 if (buds.mode == -1) XLog.d("Pixel Buds 2a: noise control state received");
-                buds.mode = mode;
+                if (!buds.updateMode(mode)) return;
             } else if (packet.method() == PixelBudsMaestro.WRITE_MODE && packet.type() == PixelBudsMaestro.RESPONSE
                     && buds.pendingMode != 0) {
                 main.removeCallbacks(writeTimeout);
-                buds.writeRejected = packet.status() != 0;
+                buds.setRejected(packet.status() != 0);
                 if (!buds.writeRejected && !buds.modePushedDuringWrite) buds.mode = buds.pendingMode;
                 buds.pendingMode = 0;
             } else {

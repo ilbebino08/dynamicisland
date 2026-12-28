@@ -30,6 +30,10 @@ public final class HeadphoneBody extends CardBody {
     private static final float RAIL_W = 28.0f;
     private static final float MODE_PITCH = 28.15f;
     private static final float MODE_ICON = 20.0f;
+    /** Extra touch area left of the mode rail and at its ends; on the right it reaches the card edge. */
+    private static final float RAIL_SLOP_X = 12.0f, RAIL_SLOP_Y = 6.0f;
+    /** The message beside the last ring grows upwards from the battery labels, next to the ring. */
+    private static final int DETAIL_LINES = 3;
     private static final float INACTIVE_ALPHA = 0.45f;
     private static final int RAIL_FILL = 0xFF3A3A3B;
     private static final int ICON_ON_WHITE = 0xFF111112;
@@ -82,7 +86,7 @@ public final class HeadphoneBody extends CardBody {
         detailCenter = owner.dp(batteryCount == 0 ? RING_TOP : LABEL_CENTER + lastRow);
         float detailLeft = batteryCount == 0 ? owner.dp(PAD) : labelRight(last);
         detail = item.detail == null ? null : IslandView.layout(item.detail, owner.smallPaint,
-                Math.max(1, Math.round(detailRight - detailLeft)), 1);
+                Math.max(1, Math.round(detailRight - detailLeft)), batteryCount == 0 ? 1 : DETAIL_LINES);
         float batteryHeight = batteryCount == 0 ? RING_TOP + 18 : HEIGHT + lastRow;
         h = Math.max(owner.dp(batteryHeight), owner.dp(RAIL_TOP * 2) + railHeight);
 
@@ -100,6 +104,16 @@ public final class HeadphoneBody extends CardBody {
             buttons.add(button);
             modeButtons[i] = button;
         }
+    }
+
+    /** The discs touch each other, so a tap beside one belongs to the nearest, not to the first within reach. */
+    @Override
+    public Btn hit(float lx, float ly) {
+        if (modeButtons.length == 0) return super.hit(lx, ly);
+        float top = owner.dp(RAIL_TOP), slop = owner.dp(RAIL_SLOP_Y);
+        if (lx < railX - owner.dp(RAIL_SLOP_X) || lx > w || ly < top - slop || ly > top + railHeight + slop) return null;
+        int row = Math.round((ly - modeStop(0)) / owner.dp(MODE_PITCH));
+        return modeButtons[Math.max(0, Math.min(modeButtons.length - 1, row))];
     }
 
     private SelectionMotion selectionFrom(HeadphoneBody previous, long now) {
@@ -158,7 +172,7 @@ public final class HeadphoneBody extends CardBody {
         float freshness = motion.freshness(now);
         owner.drawHeadphoneBatteryGauge(canvas, cx, cy, diameter, motion.level(now), freshness, alpha);
         int tint = Colors.blend(IslandView.HEADPHONE_STALE_COLOR, Colors.WHITE, freshness);
-        float size = diameter * Easing.lerp(12f / 22f, RING_ICON / RING, progress);
+        float size = diameter * Easing.lerp(IslandView.BUDS_ICON_RATIO, RING_ICON / RING, progress);
         Drawable target = battery.icon();
         if (sourceIcon != null && sourceIcon != target && progress < 1) {
             owner.drawDrawable(canvas, sourceIcon, false, tint, cx - size / 2, cy - size / 2,
@@ -189,7 +203,7 @@ public final class HeadphoneBody extends CardBody {
         if (detail != null) {
             owner.smallPaint.setColor(Colors.withAlpha(Colors.TEXT_SECONDARY, a));
             float dx = x + detailRight - detail.getWidth();
-            IslandView.drawLayout(c, detail, dx, batteryY + detailCenter - detail.getHeight() / 2f);
+            IslandView.drawLayout(c, detail, dx, batteryY + detailCenter + detail.getLineBottom(0) / 2f - detail.getHeight());
         }
 
         long now = IslandView.now();

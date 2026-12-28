@@ -8,6 +8,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
+import android.text.StaticLayout;
+import android.view.Choreographer;
+import dev.android.dynamicisland.island.IslandText;
 import dev.android.dynamicisland.island.model.HeadphoneCard;
 import dev.android.dynamicisland.island.model.IslandItem;
 import dev.android.dynamicisland.island.view.card.CardBody;
@@ -24,7 +27,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.shadows.ShadowSystemClock;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -211,6 +216,60 @@ public class PixelBudsCompactTest {
         assertTrue("Primary and secondary battery rings must render identically", bubble.sameAs(primaryRing));
     }
 
+    @Test public void theHiddenItemsCounterLeavesTheBubbleIconAndMostOfTheRingVisible() {
+        Bitmap alone = renderRow(0);
+        Bitmap counted = renderRow(1);
+        int cx = -1; // the bubble holds the only green of the frame
+        for (int x = 0, first = -1; x < alone.getWidth(); x++) {
+            if (!hasGreen(alone, x, x + 1)) continue;
+            if (first < 0) first = x;
+            cx = (first + x) / 2;
+        }
+        assertTrue(cx > 0);
+        assertFalse(alone.sameAs(counted));
+        for (int x = cx - 11; x <= cx + 4; x++) {
+            for (int y = 9; y <= 31; y++) assertEquals(x + "," + y, alone.getPixel(x, y), counted.getPixel(x, y));
+        }
+    }
+
+    /** A call in the pill, the earbuds in the bubble and {@code hidden} more items. */
+    private static Bitmap renderRow(int hidden) {
+        var prefs = RuntimeEnvironment.getApplication().getSharedPreferences("buds-row", 0);
+        prefs.edit().clear().putBoolean(ModuleSettings.KEY_I_MODE, true)
+                .putBoolean(ModuleSettings.KEY_AMBIENT_GLOW, false).commit();
+        ModuleSettings.configurePreview(prefs);
+        ShadowChoreographer.setPaused(true);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            IslandView view = new IslandView(activity.get(), IslandHost.NONE);
+            activity.get().setContentView(view);
+            view.setGeometry(360, 180, 20, 10, false);
+            view.layout(0, 0, 360, 320);
+            List<IslandItem> items = new ArrayList<>();
+            IslandItem call = new IslandItem("call");
+            call.kind = IslandItem.Kind.CALL;
+            call.title = "Call";
+            items.add(call);
+            IslandItem earbuds = buds(false);
+            earbuds.kind = IslandItem.Kind.EVENT;
+            earbuds.icon = new ColorDrawable(Color.WHITE);
+            items.add(earbuds);
+            for (int i = 0; i < hidden; i++) {
+                IslandItem other = new IslandItem("other" + i);
+                other.title = "Other";
+                items.add(other);
+            }
+            view.setItems(items);
+            for (int i = 0; i < 100; i++) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(16));
+                view.doFrame(IslandView.now() * 1_000_000);
+                Choreographer.getInstance().removeFrameCallback(view);
+            }
+            Bitmap frame = Bitmap.createBitmap(360, 60, Bitmap.Config.ARGB_8888);
+            view.draw(new Canvas(frame));
+            return frame;
+        }
+    }
+
     private static Bitmap renderBubble(IslandView view, IslandItem item) {
         Bitmap result = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
@@ -297,6 +356,41 @@ public class PixelBudsCompactTest {
         ShadowSystemClock.advanceBy(Duration.ofMillis(400));
         renderCard(card);
         assertEquals(restingWidth, icon.lastWidth);
+    }
+
+    @Test public void aTapOnTheRailChoosesTheNearestModeUpToTheCardEdge() {
+        IslandView view = new IslandView(RuntimeEnvironment.getApplication(), IslandHost.NONE);
+        IslandItem item = buds(false);
+        List<Integer> chosen = new ArrayList<>();
+        List<HeadphoneCard.Mode> modes = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            int row = i;
+            modes.add(new HeadphoneCard.Mode(null, () -> chosen.add(row)));
+        }
+        item.headphones = new HeadphoneCard(item.headphones.batteries(), modes, 0);
+        CardBody card = view.bodies().create(item, 337, false);
+        card.hit(306, 47).run.run(); // the top of the second disc
+        card.hit(306, 74).run.run(); // the bottom of the second disc, almost the third
+        card.hit(335, 87).run.run(); // the card edge
+        card.hit(282, 31).run.run(); // left of the rail
+        assertEquals(List.of(1, 2, 2, 0), chosen);
+        assertNull(card.hit(270, 31));
+        assertNull(card.hit(306, 5));
+    }
+
+    @Test @Config(qualifiers = "it-rIT-mdpi")
+    public void theModeMessagesAreNotCut() {
+        IslandView view = new IslandView(RuntimeEnvironment.getApplication(), IslandHost.NONE);
+        for (String key : new String[] {"island_buds_noise_failed", "island_buds_noise_unavailable"}) {
+            IslandItem item = buds(false);
+            setModes(item, -1);
+            item.detail = IslandText.get(RuntimeEnvironment.getApplication(), key);
+            CardBody card = view.bodies().create(item, 337, false);
+            StaticLayout detail = ReflectionHelpers.getField(card, "detail");
+            for (int line = 0; line < detail.getLineCount(); line++) {
+                assertEquals(key, 0, detail.getEllipsisCount(line));
+            }
+        }
     }
 
     @Test public void headphoneCardUsesOnlyTheBatteriesAndControlsSuppliedByTheModel() {

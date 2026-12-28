@@ -930,6 +930,7 @@ final class IMode {
                 canvas.drawRoundRect(rect,radius,radius,paint);paint.setStyle(Paint.Style.FILL);
                 canvas.restoreToCount(strokeSave);
             }
+            int clipped=canvas.save();
             clip.reset();clip.addRoundRect(rect,radius,radius,Path.Direction.CW);canvas.clipPath(clip);
             float role=IslandView.clamp01(n.iconOnly.value());
             float speed=Math.max(Math.max(Math.abs(n.x.velocity()),Math.abs(n.y.velocity())),
@@ -941,6 +942,7 @@ final class IMode {
             Canvas content=n.blur.begin(canvas,rect,blur,m.dp(ContentBlur.RADIUS_DP));
             try { drawCompact(content,n,rect,role,contentAlpha); }
             finally { n.blur.end(canvas,content); }
+            canvas.restoreToCount(clipped);
             if(n.slot==1 && rowCount>2 && contentAlpha>.01f) drawOverflow(canvas,rect,rowCount-2,contentAlpha);
             canvas.restoreToCount(save);
         }
@@ -985,8 +987,8 @@ final class IMode {
             drawCompact(layer,node,bounds,slot,alpha);
             layer.restoreToCount(shift);page.blur[slot*2+incoming].end(canvas,layer);
         }
-        if(slot==1 && page.to.size()>2) drawOverflow(canvas,bounds,page.to.size()-2,contentAlpha);
         canvas.restoreToCount(save);
+        if(slot==1 && page.to.size()>2) drawOverflow(canvas,bounds,page.to.size()-2,contentAlpha);
     }
     private void drawMovingGlows(Canvas canvas) {
         if(!ModuleSettings.ambientGlow() || scene.cards.isEmpty()) return;
@@ -1086,12 +1088,18 @@ final class IMode {
             n.bubble.draw(canvas,bubble,alpha*iconOnly,1000);
         }
     }
+    private static final int OVERFLOW_FILL=0xFF3A3A3B;
     private void drawOverflow(Canvas canvas,RectF r,int extra,float alpha) {
-        paint.setStyle(Paint.Style.FILL);paint.setColor(Colors.withAlpha(Colors.BLACK,.9f*alpha));
-        canvas.drawRoundRect(r.centerX()-m.dp(10),r.bottom-m.dp(12),r.centerX()+m.dp(10),r.bottom-m.dp(1),m.dp(5),m.dp(5),paint);
+        // A badge on the lower right edge: in the middle it would cover the icon and a battery or progress ring.
+        String text="+"+extra;
         paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        paint.setTextSize(m.dp(8));paint.setColor(Colors.withAlpha(Colors.WHITE,alpha));
-        canvas.drawText("+"+extra,r.centerX(),r.bottom-m.dp(3),paint);
+        paint.setTextSize(m.dp(7));
+        float right=r.right+m.dp(2),bottom=r.bottom+m.dp(2),height=m.dp(10);
+        float left=right-Math.max(height,paint.measureText(text)+m.dp(3));
+        paint.setStyle(Paint.Style.FILL);paint.setColor(Colors.withAlpha(OVERFLOW_FILL,alpha));
+        canvas.drawRoundRect(left,bottom-height,right,bottom,height/2,height/2,paint);
+        paint.setColor(Colors.withAlpha(Colors.WHITE,alpha));
+        canvas.drawText(text,(left+right)/2,bottom-m.dp(2.5f),paint);
     }
     /** Drawn inside the same moving surface as expanded content, so there is no blank handoff. */
     void drawCompactCard(Canvas canvas,Card card,RectF r,long time) {

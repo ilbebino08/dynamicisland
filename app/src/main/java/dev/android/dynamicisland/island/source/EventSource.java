@@ -555,7 +555,12 @@ public final class EventSource {
         }
         if (PixelBudsSource.matches(device)) {
             if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) pixelBuds.connect(device);
-            else if (BT_BATTERY_ACTION.equals(i.getAction())) pixelBuds.refreshBatteryMetadata(device);
+            else if (BT_BATTERY_ACTION.equals(i.getAction())) {
+                // during the first pairing the connection arrives before the bond, and gets no card
+                if (i.getIntExtra(BT_BATTERY_EXTRA, -1) >= 0
+                        && Boolean.TRUE.equals(Refl.call(device, "isConnected"))) pixelBuds.connect(device);
+                pixelBuds.refreshBatteryMetadata(device);
+            }
             return;
         }
         pruneBluetooth();
