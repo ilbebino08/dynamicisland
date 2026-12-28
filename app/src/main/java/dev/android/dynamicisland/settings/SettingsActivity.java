@@ -431,6 +431,7 @@ public final class SettingsActivity extends Activity {
                 ModuleSettings.readPillOutlineMode(prefs), LivePreview.RING,
                 selected -> prefs.edit().putInt(ModuleSettings.KEY_PILL_OUTLINE, selected).apply());
         ui.note(page, getString(R.string.pill_outline_desc));
+        previewToggle(ui.card(page), R.string.notch_style, R.string.notch_style_desc, ModuleSettings.KEY_NOTCH_STYLE, false);
         ui.category(page, getString(R.string.group_card), getString(R.string.desc_card));
         LinearLayout cards = ui.card(page);
         new CardShapeScreen(this, ui, prefs).addTo(cards);
@@ -486,6 +487,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout motion = ui.card(page);
         toggle(motion, R.string.setting_haptics, R.string.setting_haptics_desc, ModuleSettings.KEY_HAPTICS, true);
         toggle(motion, R.string.setting_shade_media, R.string.setting_shade_media_desc, ModuleSettings.KEY_SHADE_MEDIA, true);
+        toggle(motion, R.string.stock_notifications, R.string.stock_notifications_desc, ModuleSettings.KEY_STOCK_NOTIFICATIONS, false);
         if (still) {
             ui.actionRow(motion, getString(R.string.ui_wave_motion), getString(R.string.low_performance_static_wave), null);
         } else {
@@ -499,6 +501,7 @@ public final class SettingsActivity extends Activity {
         Switch auto = toggle(timing, R.string.auto_open_cards, R.string.auto_open_cards_desc, ModuleSettings.KEY_AUTO_OPEN_CARDS, false);
         TextView automatic = secondsRow(timing, R.string.ui_auto_open_time, ModuleSettings.KEY_AUTO_OPEN_S, 4, AUTO_COLLAPSE_CHOICES);
         dependent(auto, (View) automatic.getParent().getParent());
+        toggle(timing, R.string.open_on_score, R.string.open_on_score_desc, ModuleSettings.KEY_OPEN_ON_SCORE, false);
         secondsRow(timing, R.string.setting_auto_collapse, ModuleSettings.KEY_AUTO_COLLAPSE_S, ModuleSettings.DEF_AUTO_COLLAPSE_S, AUTO_COLLAPSE_CHOICES);
         secondsRow(timing, R.string.setting_paused_timeout, ModuleSettings.KEY_PAUSED_TIMEOUT_S, ModuleSettings.DEF_PAUSED_TIMEOUT_S, PAUSED_CHOICES);
     }

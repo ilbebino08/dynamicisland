@@ -91,11 +91,13 @@ final class SettingsSearchCatalog {
         add(Route.APPEARANCE,R.string.material_style,0,R.string.search_terms_material,0,R.string.material_classic,R.string.material_frosted);
         add(Route.APPEARANCE,R.string.transition_blur,R.string.desc_transition_blur,R.string.search_terms_transition_blur,0,R.string.blur_mode_auto,R.string.blur_mode_always,R.string.blur_mode_off);
         add(Route.APPEARANCE,R.string.pill_outline,R.string.pill_outline_desc,R.string.search_terms_shape,0,R.string.pill_outline_auto,R.string.pill_outline_none);
+        add(Route.APPEARANCE,R.string.notch_style,R.string.notch_style_desc,R.string.search_terms_notch,0);
         add(Route.APPEARANCE,R.string.setting_card_header,R.string.setting_card_header_desc,0,0);
         add(Route.APPEARANCE,R.string.setting_color_icons,R.string.setting_color_icons_desc,R.string.search_terms_colour,0);
         add(Route.APPEARANCE,R.string.ui_event_icon_size,0,R.string.search_terms_shape,0,R.string.ui_size_large,R.string.ui_size_small);
         add(Route.APPEARANCE,R.string.ui_show_battery_icon,R.string.ui_show_battery_icon_summary,R.string.search_terms_battery,0);
         add(Route.BEHAVIOR,R.string.setting_shade_media,R.string.setting_shade_media_desc,R.string.search_terms_music,0);
+        add(Route.BEHAVIOR,R.string.stock_notifications,R.string.stock_notifications_desc,R.string.search_terms_notifications,0);
         add(Route.NOTIFICATIONS,R.string.ui_notification_mode,R.string.ui_notification_scope,R.string.search_terms_notifications,0,R.string.ui_notification_off,R.string.ui_notification_banners,R.string.ui_notification_all,R.string.ui_notification_all_silent,R.string.ui_notification_system_style,R.string.ui_notification_system_style_desc);
         add(Route.NOTIFICATIONS,R.string.foreground_notifications,R.string.foreground_notifications_desc,R.string.search_terms_notifications,0);
         add(Route.NOTIFICATIONS,R.string.setting_progress,R.string.setting_progress_desc,R.string.search_terms_download,0);
@@ -148,6 +150,7 @@ final class SettingsSearchCatalog {
         add(Route.BEHAVIOR,R.string.ui_wave_motion,R.string.setting_visualizer_desc,R.string.search_terms_waveform,0,R.string.ui_wave_audio,R.string.ui_wave_demo);
         add(Route.BEHAVIOR,R.string.auto_open_cards,R.string.auto_open_cards_desc,R.string.search_terms_timing,0);
         add(Route.BEHAVIOR,R.string.ui_auto_open_time,0,R.string.search_terms_timing,R.string.auto_open_cards);
+        add(Route.BEHAVIOR,R.string.open_on_score,R.string.open_on_score_desc,R.string.search_terms_score,0);
         add(Route.BEHAVIOR,R.string.setting_auto_collapse,0,R.string.search_terms_timing,0);
         add(Route.BEHAVIOR,R.string.setting_paused_timeout,0,R.string.search_terms_paused,0);
         add(Route.APPEARANCE,R.string.anim_title,R.string.anim_sum,R.string.search_terms_animation,0,R.string.anim_new,R.string.anim_legacy,R.string.imode_title,R.string.imode_desc);

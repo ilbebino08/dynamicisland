@@ -7,6 +7,8 @@
     <string name="setting_color_icons">Cores dos ícones compactos originais</string>
     <string name="setting_shade_media">Reprodutor de música na aba</string>
     <string name="setting_shade_media_desc">Exibir o card de música da ilha no painel de notificações.</string>
+    <string name="stock_notifications">Manter a aparência original das notificações</string>
+    <string name="stock_notifications_desc">As notificações ao vivo no painel e na tela de bloqueio ficam como o app as criou.</string>
     <string name="setting_color_icons_desc">Manter as cores dos ícones de aplicativos e equipes na ilha compacta.</string>
     <string name="setting_visualizer">Forma de onda de áudio</string>
     <string name="setting_visualizer_desc">Movimentar a forma de onda de música a partir da saída de áudio real. Desativado usa uma animação suave.</string>
@@ -338,6 +340,8 @@
     <string name="setting_peek_progress_desc">Exibir a barra de progresso própria da notificação em seu card.</string>
     <string name="auto_open_cards">Abrir novos cards de atividade</string>
     <string name="auto_open_cards_desc">Exibir brevemente novos cards de atividade. Atualizações não reabrem os cards.</string>
+    <string name="open_on_score">Abrir o card quando o placar mudar</string>
+    <string name="open_on_score_desc">Durante uma partida ao vivo, o card dela abre por cerca de 5 segundos sempre que o placar muda.</string>
     <string name="group_recovery">Solução de problemas</string>
     <string name="experimental_recovery">Recuperação experimental de notificações</string>
     <string name="experimental_recovery_desc">Ative apenas se notificações ou atividades estiverem faltando. Usa tratamento alternativo de notificações da One UI 8, incluindo notificações do app aberto, resumos de grupos e detecção ampla de atividades. Ignora o filtro de notificações do app aberto. Desativado por padrão.</string>
@@ -538,7 +542,7 @@
     <string name="pill_outline">Borda da pílula</string>
     <string name="pill_outline_desc">Exibe borda automaticamente apenas quando o contraste entre a pílula e o fundo real for baixo.</string>
     <string name="notch_style">Estilo do entalhe (Notch)</string>
-    <string name="notch_style_desc">Desenha a pílula pequena presa à borda superior da tela, reta em cima e arredondada embaixo, combinando com o entalhe. Não usado no iMotion.</string>
+    <string name="notch_style_desc">Prende a pílula pequena à borda superior da tela, como um entalhe. Não usado no iMotion.</string>
     <string name="pill_outline_auto">Automático</string>
     <string name="pill_outline_always">Sempre</string>
     <string name="pill_outline_none">Nenhum</string>
@@ -657,6 +661,7 @@
     <string name="search_terms_performance">desempenho lag lento engasgo FPS consumo de bateria economia de energia baixo custo</string>
     <string name="search_terms_haptics">háptico hápticos vibração vibrar feedback toque</string>
     <string name="search_terms_timing">tempo tempo limite duração segundos fechar abrir automático recolher dispensar</string>
+    <string name="search_terms_score">esporte esportes placar gol partida jogo futebol basquete ao vivo</string>
     <string name="search_terms_paused">música pausada pausa parada parar manter desaparecer retenção sessão</string>
     <string name="search_terms_animation">animação animações expandir recolher transição mola movimento velocidade</string>
     <string name="search_terms_colour">cor cor tema tom destaque paleta saturação</string>
