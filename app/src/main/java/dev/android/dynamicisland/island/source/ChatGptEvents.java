@@ -8,6 +8,8 @@ import org.json.JSONObject;
 final class ChatGptEvents {
     private static final String THOUGHTS = "/message/content/thoughts";
 
+    private static final String PLAN = "turn_plan";
+
     private ChatGptEvents() {}
 
     /** The step an event announces: a tool's name or a label, "" while thinking, null when it says nothing about that. */
@@ -38,9 +40,10 @@ final class ChatGptEvents {
         JSONObject metadata = message.optJSONObject("metadata");
         if (author == null || metadata != null && metadata.optBoolean("is_visually_hidden_from_conversation")) return null;
         String role = author.optString("role");
-        if (role.equals("tool")) return tool(author, "name");
+        if (role.equals("tool")) return PLAN.equals(tool(author, "name")) ? null : tool(author, "name");
         if (!role.equals("assistant")) return null;
         String recipient = tool(message, "recipient");
+        if (PLAN.equals(recipient)) return null; // the card shows the plan itself
         if (recipient != null && !recipient.equals("all")) return recipient;
         if (content == null || !content.optString("content_type").equals("thoughts")) return null;
         String summary = summary(content.opt("thoughts"));

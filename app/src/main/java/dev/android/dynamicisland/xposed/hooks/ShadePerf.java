@@ -94,7 +94,11 @@ public final class ShadePerf {
     /** Stubs out the QS animation's debug-caller stack capture and the panel state logger, costly on every shade frame. */
     private static void dropDebugStacks(ClassLoader cl) {
         Refl.hookAll(cl, "com.android.systemui.qs.animator.QSAnimView", "nowWithDebugCallers", SafeHook.before("qs debug callers", p -> p.setResult("")));
-        Refl.hookAll(cl, "com.android.systemui.log.QuickPanelLoggerHelper$PanelStateLogger", "log", SafeHook.before("panel state log", p -> p.setResult(null)));
+        Refl.hookAll(cl, "com.android.systemui.log.QuickPanelLoggerHelper$PanelStateLogger", "log", SafeHook.before("panel state log", p -> {
+            // Once per opening: whether the shade's window was shown, or why not (it can stay hidden with the shade "open").
+            if (p.args.length == 3 && p.args[2] instanceof String state && state.startsWith("makeExpandedVisible")) XLog.i("shade " + state);
+            p.setResult(null);
+        }));
     }
 
     private static boolean isNoisy(String tag) {

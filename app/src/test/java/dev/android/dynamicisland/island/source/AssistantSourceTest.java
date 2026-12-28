@@ -69,6 +69,19 @@ public class AssistantSourceTest {
         return out;
     }
 
+    @Test public void aPlanTakesThePlaceOfTheSteps() {
+        source.update(AssistantBridge.CLAUDE, new Intent(AssistantBridge.ACTION).putExtra(AssistantBridge.WORKING, true)
+                .putExtra(AssistantBridge.STEPS, new String[] {"Bash", "Edit"})
+                .putExtra(AssistantBridge.PLAN, new String[] {"Read", "Write"}).putExtra(AssistantBridge.PLAN_STATES, new int[] {3, 2})
+                .putExtra(AssistantBridge.PLAN_NOW, "Writing"));
+        IslandItem item = items().get(0);
+        assertArrayEquals(new String[] {"Read", "Write"}, item.plan.steps());
+        assertEquals("Writing", item.subtitle);
+        assertNull(item.description);
+        working("Red or blue?", null);
+        assertNull(items().get(0).plan);
+    }
+
     @Test public void anOpenQuestionOutlivesAQuietReplyButNotForever() {
         working(null, null);
         ShadowSystemClock.advanceBy(Duration.ofMinutes(3));

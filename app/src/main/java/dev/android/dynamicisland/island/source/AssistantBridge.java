@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import de.robv.android.xposed.XC_MethodHook;
+import dev.android.dynamicisland.island.model.Plan;
 import dev.android.dynamicisland.xposed.Refl;
 import dev.android.dynamicisland.xposed.XLog;
 import java.io.ByteArrayInputStream;
@@ -49,6 +50,10 @@ public final class AssistantBridge {
     static final String APP = "app";
     static final String WORKING = "working";
     static final String STEPS = "steps";
+    /** The plan's steps, their states (see {@link Plan}) and what is being done now. */
+    static final String PLAN = "plan";
+    static final String PLAN_STATES = "plan_states";
+    static final String PLAN_NOW = "plan_now";
     static final String QUESTION = "question";
     /** The answers the open question offers, when they fit on buttons. */
     static final String OPTIONS = "options";
@@ -69,6 +74,8 @@ public final class AssistantBridge {
     private static final int MAX_FRAME = 1 << 20;
     /** A reply that goes quiet for this long is over, whether or not its stream said so. */
     private static final long IDLE_MS = 6_000;
+    /** The same while a step of a plan runs: one long command sends nothing until it ends. */
+    private static final long PLAN_IDLE_MS = 15 * 60_000;
     /** While a reply runs, say so again this often so System UI does not time it out. */
     private static final long REFRESH_MS = 60_000;
 
@@ -163,10 +170,14 @@ public final class AssistantBridge {
                 for (Object arg : param.args) {
                     if (!(arg instanceof String event) || !event.startsWith("{")) continue;
                     String step = ChatGptEvents.step(event);
-                    if (step == null) continue;
+                    Plan plan = PlanReader.chatGpt(event);
+                    if (step == null && plan == null) continue;
                     synchronized (AssistantBridge.class) {
                         // shortcut: an event does not say which reply it belongs to; matters once two run at a time
-                        if (!runs.isEmpty()) runs.get(runs.size() - 1).step(step);
+                        if (runs.isEmpty()) continue;
+                        Run run = runs.get(runs.size() - 1);
+                        if (plan != null) run.planned(plan);
+                        if (step != null) run.step(step);
                     }
                 }
             }
@@ -300,6 +311,11 @@ public final class AssistantBridge {
         if (!isReplyFrame(message)) return;
         if (run == null) run = new Run(stream);
         run.begin();
+        PlanReader.Session session = PlanReader.claude(message);
+        if (session != null) {
+            run.sessionWorking = session.working();
+            run.planned(session.plan());
+        }
         run.reading(messageStrings(message));
         run.readOptions(message);
         // Back on line, Claude sends the question again if it is still open: the run that kept it is over.
@@ -308,7 +324,7 @@ public final class AssistantBridge {
         }
         HANDLER.removeCallbacks(run.idle);
         // Claude goes quiet while it waits for an answer; that is not the end of the reply.
-        if (run.question == null) HANDLER.postDelayed(run.idle, IDLE_MS);
+        if (run.question == null) HANDLER.postDelayed(run.idle, run.midPlan() ? PLAN_IDLE_MS : IDLE_MS);
     }
 
     /**
@@ -360,6 +376,9 @@ public final class AssistantBridge {
         /** What the reply is read from; null for ChatGPT, whose replies are told apart by their coroutine. */
         final WeakReference<Object> stream;
         final List<String> steps = new ArrayList<>();
+        /** Null without one, or when it was already over as the reply began. */
+        Plan plan;
+        boolean sessionWorking;
         /** The question Claude is waiting on, or null, and the answers it offers. */
         String question;
         List<String> options = List.of();
@@ -387,6 +406,17 @@ public final class AssistantBridge {
                 report();
             }
         }
+
+        void planned(Plan now) {
+            synchronized (AssistantBridge.class) {
+                if (now == null || plan == null && now.complete()) return; // not every message repeats the plan
+                plan = now;
+                updated = System.nanoTime();
+                report();
+            }
+        }
+
+        boolean midPlan() { return sessionWorking && plan != null && !plan.complete(); }
 
         void clearQuestion() {
             question = null;
@@ -528,6 +558,9 @@ public final class AssistantBridge {
             extras.putBinder(TOKEN, ALIVE);
             Intent intent = new Intent(ACTION).setPackage(SYSTEM_UI).putExtras(extras).putExtra(APP, app)
                     .putExtra(WORKING, run != null).putExtra(STEPS, run == null ? new String[0] : run.steps.toArray(new String[0]));
+            if (run != null && run.plan != null) {
+                intent.putExtra(PLAN, run.plan.steps()).putExtra(PLAN_STATES, run.plan.states()).putExtra(PLAN_NOW, run.plan.now());
+            }
             if (run != null && run.question != null) intent.putExtra(QUESTION, run.question);
             if (run != null && !run.options.isEmpty()) intent.putExtra(OPTIONS, run.options.toArray(new String[0]));
             BroadcastOptions options = BroadcastOptions.makeBasic();

@@ -42,6 +42,8 @@ final class IslandSources {
     static final class Gathered {
         final List<IslandItem> items = new ArrayList<>();
         IslandItem glowSession;
+        /** The app in front, or null. */
+        String foreground;
         /** Keys of items a source left out because their app is in the foreground. */
         final Set<String> hiddenByForeground = new HashSet<>();
         /** Packages whose chips the launcher should animate into the island. */
@@ -141,6 +143,7 @@ final class IslandSources {
         List<IslandItem> items = out.items;
         ForegroundApp.State state = foregroundApp.read();
         final String foreground = state.packageName;
+        out.foreground = foreground;
         try {
             oa.collect(items, out.hiddenByForeground, out.packages, foreground, state.confirmed);
         } catch (Throwable t) {

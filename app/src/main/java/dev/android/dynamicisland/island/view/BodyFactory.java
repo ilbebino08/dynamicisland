@@ -51,6 +51,7 @@ final class BodyFactory {
             if (it.eventLayout == IslandItem.EventLayout.BATTERY && it.batteryPercent >= 0) {
                 return new dev.android.dynamicisland.island.view.card.BatteryBody(view, it, width);
             }
+            if (it.plan != null) return new dev.android.dynamicisland.island.view.card.PlanBody(view, it, width);
             if (it.headphones != null) {
                 HeadphoneBody prior = previous instanceof HeadphoneBody headphones && headphones.item.key.equals(it.key)
                         ? headphones : null;

@@ -11,13 +11,14 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import dev.android.dynamicisland.island.IslandText;
 import dev.android.dynamicisland.island.model.IslandItem;
+import dev.android.dynamicisland.island.model.Plan;
 import dev.android.dynamicisland.settings.ModuleSettings;
 import dev.android.dynamicisland.xposed.XLog;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Island card for the Claude and ChatGPT apps: working, the steps it takes, and a short "done". */
+/** Island card for the Claude and ChatGPT apps: working, its plan or else the steps it takes, and a short "done". */
 public final class AssistantSource {
     private static final long DONE_MS = 4_000;
     /** A reply that sends nothing for this long is taken as gone (the app was killed mid-stream). */
@@ -30,6 +31,7 @@ public final class AssistantSource {
     private static final class State {
         boolean working;
         String[] steps = new String[0];
+        Plan plan;
         String question;
         String[] options;
         /** Lives as long as the app's process. */
@@ -61,6 +63,10 @@ public final class AssistantSource {
         state.working = intent.getBooleanExtra(AssistantBridge.WORKING, false);
         String[] steps = intent.getStringArrayExtra(AssistantBridge.STEPS);
         state.steps = steps == null ? new String[0] : steps;
+        String[] plan = intent.getStringArrayExtra(AssistantBridge.PLAN);
+        int[] states = intent.getIntArrayExtra(AssistantBridge.PLAN_STATES);
+        state.plan = plan == null || states == null || plan.length == 0 || plan.length != states.length ? null
+                : new Plan(plan, states, intent.getStringExtra(AssistantBridge.PLAN_NOW));
         state.question = intent.getStringExtra(AssistantBridge.QUESTION);
         state.options = intent.getStringArrayExtra(AssistantBridge.OPTIONS);
         state.at = SystemClock.uptimeMillis();
@@ -139,6 +145,7 @@ public final class AssistantSource {
             item.subtitle = state.question != null ? state.question
                     : state.working ? current(state) : IslandText.get(ctx, "island_assistant_done");
             if (state.question != null) item.description = state.question;
+            else if (state.working && state.plan != null) item.plan = state.plan;
             else if (state.working && state.steps.length > 1) item.description = java.util.Arrays.stream(state.steps).map(this::label).collect(java.util.stream.Collectors.joining("\n"));
             if (state.question != null) {
                 String pkg = entry.getKey();
@@ -182,6 +189,7 @@ public final class AssistantSource {
     }
 
     private CharSequence current(State state) {
+        if (state.plan != null) return state.plan.now() != null ? state.plan.now() : state.plan.steps()[state.plan.current()];
         if (state.steps.length == 0) return IslandText.get(ctx, "island_assistant_working");
         return label(state.steps[state.steps.length - 1]);
     }
